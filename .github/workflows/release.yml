@@ -9,54 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  desktop:
-    name: Build Desktop (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            bundles: deb,rpm,appimage
-          - os: windows-latest
-            bundles: nsis,msi
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Linux audio, Tauri & packaging deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config libopus-dev libpulse-dev libpipewire-0.3-dev \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            patchelf rpm libfuse2 squashfs-tools file
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: pnpm install --no-frozen-lockfile --config.dangerously-allow-all-builds=true
-      - name: Build Tauri native installers (Linux)
-        if: runner.os == 'Linux'
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: pnpm --filter @sounddrop/desktop tauri build --bundles ${{ matrix.bundles }}
-      - name: Build Tauri native installers (Windows)
-        if: runner.os == 'Windows'
-        run: pnpm --filter @sounddrop/desktop tauri build --bundles ${{ matrix.bundles }}
-      - name: Collect installers
-        shell: bash
-        run: |
-          mkdir -p dist
-          find target/release/bundle -maxdepth 2 -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.exe" -o -name "*.msi" \) ! -name "linuxdeploy*" -exec cp {} dist/ \;
-          ls -lh dist/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ runner.os }}
-          path: dist/*
-
+  # Stage 1: Build and publish .apk and .AppImage first
   android:
     name: Build Android APK
     runs-on: ubuntu-latest
@@ -102,18 +55,137 @@ jobs:
           name: android-apk
           path: dist/sounddrop-${{ github.ref_name }}-android.apk
 
-  publish:
-    name: Publish GitHub Release
-    needs: [desktop, android]
+  linux-appimage:
+    name: Build Linux AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio, Tauri & AppImage deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libopus-dev libpulse-dev libpipewire-0.3-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf libfuse2 squashfs-tools file
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --no-frozen-lockfile --config.dangerously-allow-all-builds=true
+      - name: Build Tauri AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: pnpm --filter @sounddrop/desktop tauri build --bundles appimage
+      - name: Collect AppImage
+        run: |
+          mkdir -p dist
+          find target/release/bundle -maxdepth 2 -type f -name "*.AppImage" ! -name "linuxdeploy*" -exec cp {} dist/ \;
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist/*
+
+  publish-primary:
+    name: Publish Primary Release (.apk & .AppImage)
+    needs: [android, linux-appimage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: artifacts
+      - name: Generate initial SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+
+  # Stage 2: Build and upload .deb, .rpm, .exe, and .msi to the same release
+  linux-packages:
+    name: Build Linux Packages (.deb & .rpm)
+    needs: [publish-primary]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio, Tauri & packaging deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libopus-dev libpulse-dev libpipewire-0.3-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf rpm file
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --no-frozen-lockfile --config.dangerously-allow-all-builds=true
+      - name: Build Tauri .deb & .rpm
+        run: pnpm --filter @sounddrop/desktop tauri build --bundles deb,rpm
+      - name: Collect .deb & .rpm
+        run: |
+          mkdir -p dist
+          find target/release/bundle -maxdepth 2 -type f \( -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist/ \;
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+
+  windows:
+    name: Build Windows Installers (.exe & .msi)
+    needs: [publish-primary]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --no-frozen-lockfile --config.dangerously-allow-all-builds=true
+      - name: Build Tauri .exe & .msi
+        run: pnpm --filter @sounddrop/desktop tauri build --bundles nsis,msi
+      - name: Collect Windows installers
+        shell: bash
+        run: |
+          mkdir -p dist
+          find target/release/bundle -maxdepth 2 -type f \( -name "*.exe" -o -name "*.msi" \) -exec cp {} dist/ \;
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: dist/*
+
+  publish-secondary:
+    name: Attach Secondary Installers (.deb, .rpm, .exe, .msi)
+    needs: [publish-primary, linux-packages, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      - name: Regenerate complete SHA256SUMS.txt
         run: |
           cd artifacts
+          rm -f SHA256SUMS.txt
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
