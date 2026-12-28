@@ -9,8 +9,8 @@ const FEATURES = [
   },
   {
     icon: Usb,
-    title: "One-Click USB Mode (ADB)",
-    desc: "Automatic `adb reverse` tunnels eliminate Wi-Fi interference, USB tethering headaches, and firewall configuration.",
+    title: "USB Tethering & USB ADB",
+    desc: "Auto-detects USB tethering interfaces with direct QR pairing, plus one-click `adb reverse` tunnels with zero firewall config.",
   },
   {
     icon: Lock,
@@ -20,52 +20,50 @@ const FEATURES = [
   {
     icon: Mic,
     title: "Bidirectional Virtual Mic",
-    desc: "Turn your phone into a real system microphone (`SoundDrop Virtual Mic`) for Discord, OBS, Zoom, and browsers.",
+    desc: "Expose your phone as a real system microphone (`SoundDrop Virtual Mic`) for Discord, OBS, Zoom, and browsers.",
   },
   {
     icon: ShieldCheck,
     title: "Feedback-Loop Proof",
-    desc: "PipeWire and PulseAudio output monitors are prioritized and separated from physical microphones with explicit warnings.",
+    desc: "PipeWire and PulseAudio output monitors are prioritized and isolated from physical microphones; Phone-Only mode switches sinks automatically.",
   },
   {
     icon: Radio,
     title: "Shared Rust Core",
-    desc: "One battle-tested SDP/1 protocol, crypto, and jitter engine powers Linux/Win/Mac desktop, CLI daemon, and Android via JNI.",
+    desc: "One battle-tested SDP/1 protocol, crypto, and jitter engine powers Linux/Windows desktop, CLI daemon, and Android via JNI.",
   },
 ];
 
 export default function HomePage() {
   return (
-    <div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
+    <div className="mx-auto max-w-5xl px-5 py-16 md:py-22">
       {/* Hero */}
-      <section className="mx-auto max-w-3xl text-center">
+      <section className="mx-auto max-w-2xl text-center">
         <span
-          className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-semibold"
-          style={{ borderColor: "var(--border)", background: "var(--surface)", color: "var(--accent)" }}
+          className="inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium"
+          style={{ borderColor: "var(--border-strong)", background: "var(--surface)", color: "var(--accent)" }}
         >
-          Open Source · MIT License · SDP/1 Protocol
+          Open Source · MIT · SDP/1 Protocol
         </span>
-        <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl">
-          Your phone as a{" "}
-          <span style={{ color: "var(--accent)" }}>studio-grade</span> speaker &amp; mic.
+        <h1 className="mt-6 text-4xl font-semibold tracking-tight sm:text-5xl">
+          Your phone as a studio-grade PC speaker &amp; mic.
         </h1>
-        <p className="mt-5 text-base leading-relaxed sm:text-lg" style={{ color: "var(--muted)" }}>
-          SoundDrop streams crystal-clear PC audio to Android over UDP + Opus or one-click USB ADB —
-          fully end-to-end encrypted, zero cloud servers, and built in Rust, Tauri v2, and native AAudio.
+        <p className="mt-4 text-sm leading-relaxed sm:text-base" style={{ color: "var(--muted)" }}>
+          Quiet, fast, and end-to-end encrypted audio streaming over UDP + Opus, USB Tethering, or USB ADB — zero cloud servers, zero telemetry.
         </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <div className="mt-7 flex flex-wrap justify-center gap-2.5">
           <Link
             href="/download"
-            className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90"
-            style={{ background: "var(--accent)" }}
+            className="inline-flex h-9 items-center gap-2 rounded-md px-5 text-xs font-medium text-white transition hover:opacity-90"
+            style={{ background: "var(--accent-fill)" }}
           >
-            Download v0.1.2 <ArrowRight className="h-4 w-4" />
+            Download v0.2.0 <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <a
             href="https://github.com/Incredible-Hacker/sounddrop"
             target="_blank"
             rel="noreferrer"
-            className="glass-card inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition hover:opacity-85"
+            className="glass-card inline-flex h-9 items-center gap-2 rounded-md px-5 text-xs font-medium transition hover:opacity-85"
           >
             View on GitHub
           </a>
@@ -73,23 +71,25 @@ export default function HomePage() {
       </section>
 
       {/* Latency Comparison */}
-      <section className="glass-card mt-16 p-6 md:p-8">
-        <h2 className="text-xl font-bold tracking-tight">Why UDP + Opus &amp; USB ADB beat TCP relays</h2>
-        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Typical end-to-end latency on a 2.4 GHz home Wi-Fi network vs direct USB cable.
-        </p>
-        <div className="mt-6 space-y-4">
+      <section className="glass-card mt-14 p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold tracking-tight">Latency comparison</h2>
+          <span className="font-mono text-[11px]" style={{ color: "var(--muted)" }}>
+            2.4 GHz Wi-Fi vs direct USB
+          </span>
+        </div>
+        <div className="mt-5 space-y-3.5">
           {[
-            { label: "SoundDrop USB ADB (PCM16 / 5ms)", ms: "~4 ms", pct: "8%", color: "#10b981" },
-            { label: "SoundDrop LAN UDP (Opus Low-Delay / 10ms)", ms: "~14 ms", pct: "22%", color: "#38bdf8" },
-            { label: "Traditional TCP Audio Relays (2.4 GHz Wi-Fi)", ms: "65–140 ms", pct: "88%", color: "#f59e0b" },
+            { label: "SoundDrop USB (Tethering / ADB, 5ms)", ms: "~4 ms", pct: "8%", color: "var(--emerald)" },
+            { label: "SoundDrop LAN UDP (Opus Low-Delay, 10ms)", ms: "~14 ms", pct: "22%", color: "var(--accent)" },
+            { label: "Traditional TCP Audio Relays (Wi-Fi)", ms: "65–140 ms", pct: "88%", color: "var(--amber)" },
           ].map((row) => (
             <div key={row.label}>
-              <div className="mb-1.5 flex justify-between text-xs font-medium">
-                <span>{row.label}</span>
-                <span className="font-mono font-semibold">{row.ms}</span>
+              <div className="mb-1.5 flex justify-between text-xs">
+                <span style={{ color: "var(--text-secondary)" }}>{row.label}</span>
+                <span className="font-mono font-medium">{row.ms}</span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full" style={{ background: "var(--surface-alt)" }}>
+              <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--surface-raised)" }}>
                 <div className="h-full rounded-full" style={{ width: row.pct, background: row.color }} />
               </div>
             </div>
@@ -98,22 +98,19 @@ export default function HomePage() {
       </section>
 
       {/* Feature Grid */}
-      <section className="mt-16">
-        <h2 className="text-center text-2xl font-bold tracking-tight">Engineered for daily production use</h2>
-        <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <section className="mt-14">
+        <h2 className="text-lg font-semibold tracking-tight">Engineered for daily production use</h2>
+        <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="glass-card p-6">
+            <div key={title} className="glass-card p-5">
               <div
-                className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl"
-                style={{
-                  background: "color-mix(in srgb, var(--accent) 14%, transparent)",
-                  color: "var(--accent)",
-                }}
+                className="mb-3 flex h-8 w-8 items-center justify-center rounded-md"
+                style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-4 w-4" />
               </div>
-              <h3 className="text-base font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+              <h3 className="text-sm font-semibold">{title}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
                 {desc}
               </p>
             </div>
@@ -122,15 +119,12 @@ export default function HomePage() {
       </section>
 
       {/* Quickstart */}
-      <section className="glass-card mt-16 p-6 md:p-8">
-        <h2 className="text-xl font-bold tracking-tight">Quickstart in 30 seconds</h2>
-        <pre className="code-block mt-4">{`# 1. Check PipeWire outputs, Opus codec, firewall & USB ADB
+      <section className="glass-card mt-14 p-6">
+        <h2 className="text-base font-semibold tracking-tight">Quickstart</h2>
+        <pre className="code-block mt-3">{`# Check PipeWire outputs, Opus codec, firewall, USB Tethering & ADB
 cargo run -p sounddrop-cli -- doctor
 
-# 2. List clean output monitors (no webcam feedback loops)
-cargo run -p sounddrop-cli -- devices
-
-# 3. Start streaming with terminal QR code, PIN, and USB ADB bridge
+# Start streaming with terminal QR code, PIN, and USB ADB bridge
 cargo run -p sounddrop-cli -- serve --codec opus --frame-ms 10 --usb`}</pre>
       </section>
     </div>

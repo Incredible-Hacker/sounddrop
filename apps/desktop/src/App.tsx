@@ -1,16 +1,20 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   Activity,
-  AlertTriangle,
-  CheckCircle2,
+  Copy,
+  Cpu,
+  Lock,
   Mic,
+  Moon,
   Play,
   QrCode,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Speaker,
   Square,
   Stethoscope,
+  Sun,
   Usb,
   Volume2,
   VolumeX,
@@ -18,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getStatus,
   hasTauriRuntime,
@@ -35,6 +39,8 @@ import {
   toggleVirtualSpeaker,
   updateStreamConfig,
 } from "./api";
+import { NativeDialog } from "./components/NativeDialog";
+import { ToastStack, type ToastItem, type ToastTone } from "./components/ToastStack";
 import type {
   AdbDevice,
   AudioDeviceInfo,
@@ -48,30 +54,14 @@ import type {
   UsbTetherInterface,
 } from "./types";
 
+const APP_VERSION = "0.2.0";
+
 function dbToPercent(db: number): number {
   return Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
 }
 
-function Sparkline({ values, color }: { values: number[]; color: string }) {
-  const path = useMemo(() => {
-    if (values.length < 2) return "";
-    const max = Math.max(10, ...values);
-    const w = 260;
-    const h = 44;
-    return values
-      .map((v, i) => {
-        const x = (i / (values.length - 1)) * w;
-        const y = h - (v / max) * (h - 6) - 3;
-        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
-  }, [values]);
-
-  return (
-    <svg viewBox="0 0 260 44" className="h-11 w-full overflow-visible" aria-hidden="true">
-      <path d={path} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function shortSourceName(name: string): string {
+  return name.replace("High Definition Audio Controller ", "").replace("Digital Stereo ", "");
 }
 
 export default function App() {
@@ -95,20 +85,48 @@ export default function App() {
     bytes_sent: 0,
     underruns: 0,
   });
-  const [jitterHistory, setJitterHistory] = useState<number[]>([0, 0, 0, 0, 0]);
-  const [toast, setToast] = useState<string | null>(null);
+  const [jitterHistory, setJitterHistory] = useState<number[]>(() => Array(28).fill(0));
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [qrSvg, setQrSvg] = useState<string>("");
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
   const [showInputs, setShowInputs] = useState(false);
   const [qrMode, setQrMode] = useState<"lan" | "usb_tether">("lan");
+  const [pairOpen, setPairOpen] = useState(false);
+  const [doctorOpen, setDoctorOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "light"
+      ? "light"
+      : "dark"
+  );
 
-  const pairDialogRef = useRef<HTMLDialogElement>(null);
-  const doctorDialogRef = useRef<HTMLDialogElement>(null);
+  const pushToast = useCallback((message: string, tone: ToastTone = "info") => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
 
-  const notify = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3500);
-  };
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme-switching", "1");
+    document.documentElement.setAttribute("data-theme", next);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute("content", next);
+    try {
+      localStorage.setItem("sounddrop-theme", next);
+    } catch {
+      // ignore
+    }
+    setTheme(next);
+    window.requestAnimationFrame(() => {
+      document.documentElement.removeAttribute("data-theme-switching");
+    });
+  }, [theme]);
 
   useEffect(() => {
     (async () => {
@@ -124,7 +142,7 @@ export default function App() {
     Promise.all([
       listen<TelemetrySnapshot>("sounddrop://telemetry", (e) => {
         setTelemetry(e.payload);
-        setJitterHistory((prev) => [...prev.slice(-29), e.payload.jitter_ms]);
+        setJitterHistory((prev) => [...prev.slice(-27), e.payload.jitter_ms]);
       }),
       listen<AudioLevels>("sounddrop://levels", (e) => setLevels(e.payload)),
       listen<PeerInfo[]>("sounddrop://peers", (e) =>
@@ -151,7 +169,7 @@ export default function App() {
         ? status.pairing.usb_tether_uri
         : status?.pairing.uri;
     if (!uri) return;
-    QRCode.toString(uri, { type: "svg", margin: 1, width: 220 })
+    QRCode.toString(uri, { type: "svg", margin: 1, width: 204 })
       .then(setQrSvg)
       .catch(() => setQrSvg(""));
   }, [qrMode, status?.pairing.uri, status?.pairing.usb_tether_uri]);
@@ -161,9 +179,9 @@ export default function App() {
     try {
       const next = status.running ? await stopServer() : await startServer();
       setStatus(next);
-      notify(next.running ? "SoundDrop server started" : "SoundDrop server stopped");
+      pushToast(next.running ? "Server listening" : "Server stopped", "success");
     } catch (e) {
-      notify(`Server error: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
@@ -171,20 +189,22 @@ export default function App() {
     try {
       const next = await selectDevice(deviceId);
       setStatus(next);
-      notify("Audio source updated");
+      pushToast(
+        deviceId === "sounddrop_speaker.monitor" ? "Phone-Only sink active" : "Source switched",
+        "success"
+      );
     } catch (e) {
-      notify(`Could not switch device: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
   const handleConfigChange = async (patch: Partial<EngineStatus["config"]>) => {
     if (!status) return;
-    const nextCfg = { ...status.config, ...patch };
     try {
-      const next = await updateStreamConfig(nextCfg);
+      const next = await updateStreamConfig({ ...status.config, ...patch });
       setStatus(next);
     } catch (e) {
-      notify(`Config update failed: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
@@ -194,9 +214,9 @@ export default function App() {
       const [s, d] = await Promise.all([getStatus(), listAudioDevices()]);
       setStatus(s);
       setDevices(d);
-      notify("Virtual Speaker enabled — select SoundDrop_Speaker as your OS output");
+      pushToast("OS output routed to sounddrop_speaker", "success");
     } catch (e) {
-      notify(`Virtual Speaker error: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
@@ -205,9 +225,9 @@ export default function App() {
       await toggleVirtualMic();
       const s = await getStatus();
       setStatus(s);
-      notify("SoundDrop Virtual Mic ready for Discord/OBS/Zoom");
+      pushToast("SoundDrop Virtual Mic created", "success");
     } catch (e) {
-      notify(`Virtual Mic error: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
@@ -216,371 +236,646 @@ export default function App() {
       const list = await setupAdbUsb(serial);
       const s = await getStatus();
       setStatus(s);
-      notify(`USB ADB tunnel active for ${list.join(", ")}`);
+      pushToast(`ADB reverse active: ${list.join(", ")}`, "success");
     } catch (e) {
-      notify(`USB ADB failed: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
   const openDoctor = async () => {
+    setDoctorOpen(true);
     try {
       const r = await runDoctor();
       setDoctor(r);
-      doctorDialogRef.current?.showModal();
     } catch (e) {
-      notify(`Doctor error: ${String(e)}`);
+      pushToast(String(e), "error");
     }
   };
 
-  const outputDevices = devices.filter((d) => d.kind === "output_monitor");
-  const virtualDevices = devices.filter((d) => d.kind === "virtual_sink");
+  const copyText = (value: string, label: string) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    pushToast(`Copied ${label}`, "success");
+  };
+
+  const outputDevices = devices.filter((d) => d.kind === "output_monitor" || d.kind === "virtual_sink");
   const micDevices = devices.filter((d) => d.kind === "input_mic");
-  const usbConnected = status?.adb_devices.some((d) => d.state === "device") ?? false;
+  const visibleSources = showInputs ? [...outputDevices, ...micDevices] : outputDevices;
+  const activeSource =
+    devices.find((d) => d.id === status?.config.device_id) ??
+    outputDevices.find((d) => d.is_default) ??
+    outputDevices[0] ??
+    null;
+
   const usbTethers = status?.usb_tether_interfaces ?? [];
+  const adbDevices = status?.adb_devices.filter((d) => d.state === "device") ?? [];
+  const peers = status?.peers ?? [];
+  const primaryPeer = peers[0] ?? null;
+  const isRunning = status?.running ?? false;
+  const hasLossWarn = telemetry.packet_loss_pct >= 1.0;
+  const maxJitter = Math.max(8, ...jitterHistory);
+
+  const transportTitle = primaryPeer
+    ? primaryPeer.transport === "usb_tcp"
+      ? "USB ADB Tunnel"
+      : usbTethers.some((u) => primaryPeer.addr.startsWith(u.ip.split(".").slice(0, 3).join(".")))
+        ? "USB Tethering"
+        : "LAN UDP"
+    : usbTethers.length > 0
+      ? "USB Tethering Ready"
+      : adbDevices.length > 0
+        ? "USB ADB Ready"
+        : "LAN UDP";
 
   return (
-    <div className="min-h-screen p-5 md:p-7">
-      <div className="mx-auto max-w-6xl space-y-5">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-lg"
-              style={{ background: "linear-gradient(135deg, #0284c7, #6366f1)" }}
-            >
-              <Activity className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">SoundDrop</h1>
-              <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Low-Latency Encrypted Audio Bridge · SDP/1
-              </p>
-            </div>
+    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: "var(--surface-0)" }}>
+      {/* Top operational toolbar — Veritron style */}
+      <header
+        className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
+        style={{ backgroundColor: "var(--surface-0)", borderColor: "var(--border-hairline)" }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex items-center gap-2 pr-1">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect width="24" height="24" rx="5" fill="var(--accent-fill)" />
+              <rect x="6" y="10" width="2.4" height="4" rx="1.2" fill="#fff" />
+              <rect x="10.8" y="6.5" width="2.4" height="11" rx="1.2" fill="#fff" />
+              <rect x="15.6" y="8.5" width="2.4" height="7" rx="1.2" fill="#fff" />
+            </svg>
+            <span className="text-[13px] font-semibold tracking-tight">SoundDrop</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className="hidden h-8 items-center gap-2 rounded-md border px-2.5 text-[11px] sm:inline-flex"
+            style={{ backgroundColor: "var(--surface-1)", borderColor: "var(--border-strong)" }}
+          >
             <span
-              className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium"
+              className="h-1.5 w-1.5 rounded-full"
               style={{
-                borderColor: "var(--border)",
-                background: "var(--surface)",
-                color: status?.running ? "var(--success)" : "var(--muted)",
+                backgroundColor: primaryPeer
+                  ? "var(--signal)"
+                  : isRunning
+                    ? "var(--emerald)"
+                    : "var(--text-muted)",
               }}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{
-                  background: status?.running ? "var(--success)" : "var(--muted)",
-                }}
-              />
-              {status?.running
-                ? `${status.peers.length > 0 ? "Streaming" : "Listening"} · ${status.pairing.ip}:${status.config.control_port}`
-                : "Stopped"}
+            />
+            <span className="font-mono tabular-nums" style={{ color: "var(--text-primary)" }}>
+              {status ? `${status.pairing.ip}:${status.config.control_port}` : "127.0.0.1:59420"}
             </span>
-
-            <button
-              type="button"
-              onClick={openDoctor}
-              className="card inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition hover:opacity-85"
-            >
-              <Stethoscope className="h-4 w-4" />
-              Doctor
-            </button>
-
-            <button
-              type="button"
-              onClick={() => pairDialogRef.current?.showModal()}
-              className="card inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition hover:opacity-85"
-            >
-              <QrCode className="h-4 w-4" />
-              Pair QR / PIN
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleServer}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
-              style={{
-                background: status?.running ? "var(--danger)" : "var(--accent)",
-              }}
-            >
-              {status?.running ? (
-                <>
-                  <Square className="h-3.5 w-3.5 fill-current" /> Stop
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current" /> Start Server
-                </>
-              )}
-            </button>
           </div>
-        </header>
 
-        {/* USB Tethering banner */}
-        {usbTethers.map((ut) => (
           <div
-            key={ut.interface}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
-            style={{
-              borderColor: "color-mix(in srgb, var(--accent) 45%, transparent)",
-              background: "color-mix(in srgb, var(--accent) 10%, var(--surface))",
-            }}
+            className="hidden h-8 items-center gap-2 rounded-md border px-2.5 text-[11px] md:inline-flex"
+            style={{ backgroundColor: "var(--surface-1)", borderColor: "var(--border-strong)", color: "var(--text-secondary)" }}
           >
-            <div className="flex items-center gap-3">
-              <Usb className="h-5 w-5" style={{ color: "var(--accent)" }} />
-              <div>
-                <div className="text-sm font-semibold">
-                  USB Tethering Active · {ut.interface} ({ut.ip})
-                </div>
-                <div className="text-xs" style={{ color: "var(--muted)" }}>
-                  {ut.firewall_allowed
-                    ? `Direct USB network ready (driver: ${ut.driver}) — zero Wi-Fi jitter.`
-                    : `UFW needs a rule for ${ut.interface}: ${ut.firewall_command}`}
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(ut.ip).catch(() => {});
-                  notify(`Copied USB IP ${ut.ip}`);
-                }}
-                className="card-muted cursor-pointer px-3 py-1.5 text-xs font-medium"
-              >
-                Copy IP
-              </button>
-              {!ut.firewall_allowed && ut.firewall_command && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(ut.firewall_command!).catch(() => {});
-                    notify("Copied UFW command");
-                  }}
-                  className="card-muted cursor-pointer px-3 py-1.5 text-xs font-medium"
-                  style={{ color: "var(--warn)" }}
-                >
-                  Copy UFW Rule
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setQrMode("usb_tether");
-                  pairDialogRef.current?.showModal();
-                }}
-                className="cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white"
-                style={{ background: "var(--accent)" }}
-              >
-                Show USB QR
-              </button>
-            </div>
+            <Speaker className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
+            <span className="max-w-[200px] truncate">
+              {activeSource ? shortSourceName(activeSource.name) : "No output source"}
+            </span>
           </div>
-        ))}
 
-        {/* USB ADB banner */}
-        {usbConnected && (
           <div
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
-            style={{
-              borderColor: "color-mix(in srgb, var(--success) 45%, transparent)",
-              background: "color-mix(in srgb, var(--success) 10%, var(--surface))",
-            }}
+            className="hidden h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-[11px] lg:inline-flex"
+            style={{ backgroundColor: "var(--surface-1)", borderColor: "var(--border-strong)", color: "var(--text-secondary)" }}
           >
-            <div className="flex items-center gap-3">
-              <Usb className="h-5 w-5" style={{ color: "var(--success)" }} />
-              <div>
-                <div className="text-sm font-semibold">Android phone detected over USB</div>
-                <div className="text-xs" style={{ color: "var(--muted)" }}>
-                  Use one-click ADB reverse tunnel for sub-5ms audio with zero Wi-Fi jitter.
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleSetupUsb()}
-              className="cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold text-white"
-              style={{ background: "var(--success)" }}
-            >
-              Enable USB Mode
-            </button>
+            <span>{(status?.config.codec ?? "opus").toUpperCase()}</span>
+            <span style={{ color: "var(--text-muted)" }}>·</span>
+            <span>{status?.config.frame_ms ?? 10}ms</span>
+            <span style={{ color: "var(--text-muted)" }}>·</span>
+            <span>48 kHz</span>
           </div>
-        )}
+        </div>
 
-        {/* Main Grid */}
-        <main className="grid gap-5 lg:grid-cols-12">
-          {/* Audio Source */}
-          <section className="card p-5 lg:col-span-7">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold">Audio Source</h2>
-                <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  System outputs are separated from microphones to prevent feedback loops.
-                </p>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowInputs((v) => !v)}
+            className="btn-secondary hidden sm:inline-flex"
+            style={{ color: showInputs ? "var(--signal)" : "var(--text-secondary)" }}
+            title="Toggle physical microphone inputs"
+          >
+            {showInputs ? "Inputs shown" : "Inputs hidden"}
+          </button>
+
+          <button type="button" onClick={openDoctor} className="icon-btn border border-transparent hover:border-[var(--border-strong)]" title="System Doctor" aria-label="System Doctor">
+            <Stethoscope className="h-4 w-4" />
+          </button>
+
+          <button type="button" onClick={() => setPairOpen(true)} className="icon-btn border border-transparent hover:border-[var(--border-strong)]" title="Pair QR / PIN" aria-label="Pair QR / PIN">
+            <QrCode className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="icon-btn border border-transparent hover:border-[var(--border-strong)]"
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          <button type="button" onClick={handleToggleServer} className={isRunning ? "btn-danger" : "btn-primary"}>
+            {isRunning ? (
+              <>
+                <Square className="h-3 w-3 fill-current" />
+                Stop
+              </>
+            ) : (
+              <>
+                <Play className="h-3 w-3 fill-current" />
+                Start
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Two-Pane Veritron Split */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left Main Workspace */}
+        <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+          {/* 4-column flat KPI strip */}
+          <section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Live metrics">
+            <div className="panel px-4 py-3">
+              <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                Round-trip RTT
               </div>
-              <button
-                type="button"
-                onClick={handleVirtualSpeaker}
-                className="card-muted cursor-pointer px-3 py-1.5 text-xs font-medium transition hover:opacity-85"
-              >
-                + Phone-Only Virtual Speaker
-              </button>
+              <div className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums">
+                {telemetry.rtt_ms.toFixed(1)}
+                <span className="ml-1 text-xs" style={{ color: "var(--text-muted)" }}>ms</span>
+              </div>
+              <div className="mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                {primaryPeer ? primaryPeer.addr : "No active peer"}
+              </div>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <div className="mb-2 text-[11px] font-semibold tracking-wider uppercase" style={{ color: "var(--success)" }}>
-                  System Outputs (Recommended)
-                </div>
-                <div className="space-y-2">
-                  {[...outputDevices, ...virtualDevices].map((d) => {
-                    const selected = status?.config.device_id === d.id || (!status?.config.device_id && d.is_default);
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => handleSelectDevice(d.id)}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition"
-                        style={{
-                          borderColor: selected ? "var(--accent)" : "var(--border)",
-                          background: selected
-                            ? "color-mix(in srgb, var(--accent) 10%, var(--surface))"
-                            : "var(--surface-alt)",
-                        }}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{d.name}</div>
-                          <div className="truncate text-[11px]" style={{ color: "var(--muted)" }}>
-                            {d.sample_rate} Hz · {d.channels}ch {d.is_default ? "· Default" : ""}
-                          </div>
-                        </div>
-                        {selected && <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />}
-                      </button>
-                    );
-                  })}
-                  {outputDevices.length === 0 && virtualDevices.length === 0 && (
-                    <div className="card-muted p-3 text-xs" style={{ color: "var(--muted)" }}>
-                      No output monitors found yet. Start in the Tauri desktop app or enable Virtual Speaker.
-                    </div>
-                  )}
-                </div>
+            <div className="panel px-4 py-3">
+              <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                Jitter (RFC 3550)
               </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowInputs((v) => !v)}
-                  className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
-                  style={{ color: "var(--warn)" }}
-                >
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  {showInputs ? "Hide" : "Show"} Microphones / Inputs ({micDevices.length}) — Feedback Risk
-                </button>
-                {showInputs && (
-                  <div className="mt-2 space-y-2">
-                    {micDevices.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => handleSelectDevice(d.id)}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2 text-left text-xs"
-                        style={{ borderColor: "var(--border)", background: "var(--surface-alt)" }}
-                      >
-                        <span className="truncate">{d.name}</span>
-                        <span className="shrink-0" style={{ color: "var(--warn)" }}>
-                          Feedback Risk
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div
+                className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums"
+                style={{ color: telemetry.jitter_ms > 20 ? "var(--signal)" : "var(--text-primary)" }}
+              >
+                {telemetry.jitter_ms.toFixed(1)}
+                <span className="ml-1 text-xs" style={{ color: "var(--text-muted)" }}>ms</span>
               </div>
+              <div className="mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Buffer {telemetry.buffer_ms.toFixed(0)} ms
+              </div>
+            </div>
 
-              {/* Dual-channel VU meters */}
-              <div className="card-muted space-y-2.5 p-3.5">
-                <div className="flex items-center justify-between text-[11px] font-medium" style={{ color: "var(--muted)" }}>
-                  <span>Live Output Level</span>
-                  <span style={{ color: levels.clipping ? "var(--danger)" : "var(--muted)" }}>
-                    {levels.clipping ? "CLIPPING" : `${levels.left_rms_db.toFixed(1)} / ${levels.right_rms_db.toFixed(1)} dBFS`}
-                  </span>
-                </div>
-                {[
-                  { label: "L", rms: levels.left_rms_db, peak: levels.left_peak_db },
-                  { label: "R", rms: levels.right_rms_db, peak: levels.right_peak_db },
-                ].map((ch) => (
-                  <div key={ch.label} className="flex items-center gap-2">
-                    <span className="w-4 text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
-                      {ch.label}
-                    </span>
-                    <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-black/20">
-                      <div
-                        className="h-full rounded-full transition-[width] duration-75"
-                        style={{
-                          width: `${dbToPercent(ch.rms)}%`,
-                          background: "linear-gradient(90deg, #10b981, #38bdf8, #f59e0b)",
-                        }}
-                      />
-                      <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-white/90"
-                        style={{ left: `${dbToPercent(ch.peak)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+            <div className="panel px-4 py-3">
+              <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                Packet Loss
+              </div>
+              <div
+                className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums"
+                style={{ color: hasLossWarn ? "var(--signal)" : "var(--text-primary)" }}
+              >
+                {telemetry.packet_loss_pct.toFixed(1)}
+                <span className="ml-0.5 text-xs" style={{ color: "var(--text-muted)" }}>%</span>
+              </div>
+              <div className="mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                {telemetry.underruns} underruns
+              </div>
+            </div>
+
+            <div className="panel px-4 py-3">
+              <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                Stream Bitrate
+              </div>
+              <div className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums">
+                {telemetry.bitrate_kbps.toFixed(0)}
+                <span className="ml-1 text-xs" style={{ color: "var(--text-muted)" }}>kbps</span>
+              </div>
+              <div className="mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                {telemetry.packets_sent.toLocaleString()} packets sent
               </div>
             </div>
           </section>
 
-          {/* Telemetry & Connected Devices */}
-          <div className="space-y-5 lg:col-span-5">
-            <section className="card p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Live Telemetry</h2>
-                <span className="text-[11px] font-medium" style={{ color: "var(--muted)" }}>
-                  Jitter (ms)
+          {/* Primary Focal Panel — Signal Map (Dot-grid topology) */}
+          <section className="panel flex min-h-[340px] flex-1 flex-col overflow-hidden">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <div>
+                <h2 className="flex items-center gap-2 text-[13px] font-semibold">
+                  <Activity className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
+                  Signal map
+                </h2>
+                <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  {isRunning ? "Live SDP/1 pipeline" : "Server stopped"} · {outputDevices.length} output monitors ·{" "}
+                  {peers.length} connected
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--signal)" }} />
+                  Active signal
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-px w-3" style={{ backgroundColor: "var(--border-control)" }} />
+                  Encrypted link
                 </span>
               </div>
-              <Sparkline values={jitterHistory} color="#38bdf8" />
-              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {[
-                  { label: "RTT", value: `${telemetry.rtt_ms.toFixed(1)} ms` },
-                  { label: "Jitter", value: `${telemetry.jitter_ms.toFixed(1)} ms` },
-                  { label: "Loss", value: `${telemetry.packet_loss_pct.toFixed(1)}%` },
-                  { label: "Bitrate", value: `${telemetry.bitrate_kbps.toFixed(0)} kbps` },
-                ].map((m) => (
-                  <div key={m.label} className="card-muted p-2.5">
-                    <div className="text-[10px] uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                      {m.label}
-                    </div>
-                    <div className="mt-0.5 text-sm font-semibold tabular-nums">{m.value}</div>
-                  </div>
-                ))}
-              </div>
-            </section>
+            </div>
 
-            <section className="card p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Connected Phones</h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => status && setMute(!status.muted).then(() => setStatus({ ...status, muted: !status.muted }))}
-                    className="card-muted cursor-pointer p-1.5"
-                    aria-label={status?.muted ? "Unmute" : "Mute"}
-                  >
-                    {status?.muted ? (
-                      <VolumeX className="h-4 w-4" style={{ color: "var(--danger)" }} />
-                    ) : (
-                      <Volume2 className="h-4 w-4" />
-                    )}
-                  </button>
+            <div className="signal-canvas relative flex flex-1 flex-col justify-between p-6">
+              {/* SVG connector curves behind the 4 nodes */}
+              <div className="relative grid flex-1 grid-cols-1 items-center gap-5 md:grid-cols-2 xl:grid-cols-4">
+                <svg
+                  className="pointer-events-none absolute inset-0 hidden h-full w-full xl:block"
+                  viewBox="0 0 1000 220"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  {[
+                    "M 230 110 C 265 110, 265 110, 270 110",
+                    "M 480 110 C 515 110, 515 110, 520 110",
+                    "M 730 110 C 765 110, 765 110, 770 110",
+                  ].map((d, i) => (
+                    <path
+                      key={i}
+                      d={d}
+                      fill="none"
+                      stroke={primaryPeer ? "var(--signal)" : "var(--border-strong)"}
+                      strokeOpacity={primaryPeer ? 0.55 : 0.8}
+                      strokeWidth="1.5"
+                      strokeDasharray={primaryPeer ? undefined : "4 4"}
+                    />
+                  ))}
+                </svg>
+
+                {/* Node 01: Audio Source */}
+                <button
+                  type="button"
+                  onClick={handleVirtualSpeaker}
+                  className="signal-node relative z-10 p-3.5 text-left"
+                  data-active={isRunning && levels.left_rms_db > -55}
+                >
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Speaker className="h-3 w-3" /> Source
+                    </span>
+                    <span className="font-mono">01</span>
+                  </div>
+                  <div className="mt-2 truncate text-[13px] font-semibold">
+                    {activeSource ? shortSourceName(activeSource.name) : "Unassigned"}
+                  </div>
+                  <div className="mt-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {levels.left_rms_db.toFixed(1)} / {levels.right_rms_db.toFixed(1)} dBFS
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                      {status?.virtual_speaker_active ? "Phone-Only" : "Mirror"}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Node 02: Codec & AEAD */}
+                <div className="signal-node relative z-10 p-3.5" data-active={isRunning}>
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Cpu className="h-3 w-3" /> Encoder
+                    </span>
+                    <span className="font-mono">02</span>
+                  </div>
+                  <div className="mt-2 text-[13px] font-semibold">
+                    {(status?.config.codec ?? "opus").toUpperCase()} · {status?.config.frame_ms ?? 10}ms
+                  </div>
+                  <div className="mt-1 inline-flex items-center gap-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <Lock className="h-3 w-3" /> ChaCha20-Poly1305
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                      {status?.config.bitrate_kbps ?? 192} kbps
+                    </span>
+                  </div>
+                </div>
+
+                {/* Node 03: Transport */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (usbTethers.length > 0) setQrMode("usb_tether");
+                    setPairOpen(true);
+                  }}
+                  className="signal-node relative z-10 p-3.5 text-left"
+                  data-active={usbTethers.length > 0 || adbDevices.length > 0 || !!primaryPeer}
+                >
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span className="inline-flex items-center gap-1.5">
+                      {usbTethers.length > 0 || adbDevices.length > 0 ? (
+                        <Usb className="h-3 w-3" />
+                      ) : (
+                        <Wifi className="h-3 w-3" />
+                      )}
+                      Transport
+                    </span>
+                    <span className="font-mono">03</span>
+                  </div>
+                  <div className="mt-2 text-[13px] font-semibold">{transportTitle}</div>
+                  <div className="mt-1 truncate font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {usbTethers[0]?.ip ?? status?.pairing.ip ?? "0.0.0.0"}
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                      {usbTethers.length > 0 ? usbTethers[0].interface : `UDP :${status?.config.media_udp_port ?? 59421}`}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Node 04: Receiver */}
+                <div className="signal-node relative z-10 p-3.5" data-active={!!primaryPeer}>
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Smartphone className="h-3 w-3" /> Receiver
+                    </span>
+                    <span className="font-mono">04</span>
+                  </div>
+                  <div className="mt-2 truncate text-[13px] font-semibold">
+                    {primaryPeer ? primaryPeer.device_name : "Awaiting peer"}
+                  </div>
+                  <div className="mt-1 truncate font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {primaryPeer ? `${primaryPeer.addr} · ${primaryPeer.codec.toUpperCase()}` : "Scan QR or enter PIN"}
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <span
+                      className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                      style={{
+                        backgroundColor: primaryPeer ? "var(--signal-soft)" : "var(--bg-subtle)",
+                        color: primaryPeer ? "var(--signal)" : "var(--text-secondary)",
+                      }}
+                    >
+                      {primaryPeer ? "AAudio Live" : "Standby"}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {status && (
-                <label className="mb-4 flex items-center gap-3 text-xs">
-                  <span style={{ color: "var(--muted)" }}>Master Gain</span>
+              {/* Bottom live level + jitter histogram bar */}
+              <div
+                className="mt-6 grid gap-4 border-t pt-3.5 md:grid-cols-2"
+                style={{ borderColor: "var(--border-hairline)" }}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.05em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span>Output level (L / R)</span>
+                    <span className="font-mono tabular-nums" style={{ color: levels.clipping ? "var(--rose)" : "var(--text-secondary)" }}>
+                      {levels.clipping ? "CLIP" : `${levels.left_rms_db.toFixed(1)} / ${levels.right_rms_db.toFixed(1)} dBFS`}
+                    </span>
+                  </div>
+                  {[levels.left_rms_db, levels.right_rms_db].map((rms, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="w-3 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        {idx === 0 ? "L" : "R"}
+                      </span>
+                      <div className="relative h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--surface-3)" }}>
+                        <div
+                          className="h-full rounded-full transition-[width] duration-75"
+                          style={{
+                            width: `${dbToPercent(rms)}%`,
+                            backgroundColor: levels.clipping ? "var(--rose)" : "var(--emerald)",
+                          }}
+                        />
+                        <div
+                          className="absolute top-0 bottom-0 w-0.5"
+                          style={{
+                            left: `${dbToPercent(idx === 0 ? levels.left_peak_db : levels.right_peak_db)}%`,
+                            backgroundColor: "var(--text-primary)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-[10px] tracking-[0.05em] uppercase" style={{ color: "var(--text-muted)" }}>
+                    <span>Jitter histogram</span>
+                    <span className="font-mono tabular-nums">peak {maxJitter.toFixed(0)} ms</span>
+                  </div>
+                  <div className="flex h-8 items-end gap-[3px]">
+                    {jitterHistory.map((v, i) => (
+                      <div
+                        key={i}
+                        className="flex-1 rounded-t-[2px]"
+                        style={{
+                          height: `${Math.max(8, Math.min(100, (v / maxJitter) * 100))}%`,
+                          backgroundColor: v > 20 ? "var(--signal)" : "var(--border-control)",
+                          opacity: v > 0 ? 0.9 : 0.35,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        {/* Full-Height Right Inspector Rail — Veritron `Case overview` style */}
+        <aside
+          aria-label="Session overview"
+          className="flex w-[320px] shrink-0 flex-col overflow-y-auto border-l p-4 lg:w-[340px]"
+          style={{ backgroundColor: "var(--surface-0)", borderColor: "var(--border-hairline)" }}
+        >
+          <div className="pb-3 border-b" style={{ borderColor: "var(--border-hairline)" }}>
+            <h2 className="text-[15px] font-semibold tracking-tight">Session overview</h2>
+            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+              Sources, transports, and live controls
+            </p>
+          </div>
+
+          {/* Numbered Queue: Audio Sources */}
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[12px] font-semibold">Audio sources</span>
+              <button
+                type="button"
+                onClick={handleVirtualSpeaker}
+                className="rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: "var(--border-strong)", color: "var(--text-secondary)" }}
+              >
+                + Phone-Only
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {visibleSources.map((d, i) => {
+                const selected = activeSource?.id === d.id;
+                const isMic = d.kind === "input_mic";
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => handleSelectDevice(d.id)}
+                    className="queue-row"
+                    data-selected={selected}
+                  >
+                    <span
+                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[10px]"
+                      style={{
+                        borderColor: selected ? "var(--accent)" : "var(--border-strong)",
+                        color: selected ? "var(--accent-text)" : "var(--text-muted)",
+                      }}
+                    >
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[12px] font-medium" style={{ color: "var(--text-primary)" }}>
+                          {shortSourceName(d.name)}
+                        </span>
+                        <span className="shrink-0 text-[10px]" style={{ color: isMic ? "var(--signal)" : "var(--text-muted)" }}>
+                          {isMic ? "Mic" : d.kind === "virtual_sink" ? "Virtual" : "Monitor"}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        {d.sample_rate} Hz · {d.channels}ch{d.is_default ? " · default" : ""}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* USB Bridges (Tethering & ADB) */}
+          {(usbTethers.length > 0 || adbDevices.length > 0) && (
+            <div className="mt-5">
+              <div className="mb-2 text-[12px] font-semibold">USB bridges</div>
+              <div className="space-y-1.5">
+                {usbTethers.map((ut) => (
+                  <div key={ut.interface} className="well p-2.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-medium">{ut.interface} · {ut.ip}</span>
+                      <span style={{ color: ut.firewall_allowed ? "var(--emerald)" : "var(--signal)" }}>
+                        {ut.firewall_allowed ? "Ready" : "UFW"}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button type="button" onClick={() => copyText(ut.ip, "USB IP")} className="btn-secondary h-6 px-2 text-[10px]">
+                        <Copy className="h-3 w-3" /> IP
+                      </button>
+                      {!ut.firewall_allowed && ut.firewall_command && (
+                        <button
+                          type="button"
+                          onClick={() => copyText(ut.firewall_command!, "UFW command")}
+                          className="btn-secondary h-6 px-2 text-[10px]"
+                          style={{ color: "var(--signal)" }}
+                        >
+                          Copy UFW
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQrMode("usb_tether");
+                          setPairOpen(true);
+                        }}
+                        className="btn-primary h-6 px-2 text-[10px]"
+                      >
+                        USB QR
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {adbDevices.map((d) => (
+                  <div key={d.serial} className="well flex items-center justify-between gap-2 px-2.5 py-2 text-[11px]">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{d.model}</div>
+                      <div className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>{d.serial}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSetupUsb(d.serial)}
+                      className="btn-secondary h-6 px-2 text-[10px]"
+                      style={{ color: "var(--emerald)" }}
+                    >
+                      {d.tunnel_active ? "Active" : "Enable"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Engine quick chips */}
+          <div className="mt-5">
+            <div className="mb-2 text-[12px] font-semibold">Engine controls</div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["opus", "pcm16"] as Codec[]).map((c) => {
+                const active = status?.config.codec === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handleConfigChange({ codec: c })}
+                    className="rounded-md border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors"
+                    style={{
+                      borderColor: active ? "var(--signal)" : "var(--border-strong)",
+                      backgroundColor: active ? "var(--signal-soft)" : "var(--surface-1)",
+                      color: active ? "var(--signal)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {c.toUpperCase()}
+                  </button>
+                );
+              })}
+              {[5, 10, 20].map((ms) => {
+                const active = status?.config.frame_ms === ms;
+                return (
+                  <button
+                    key={ms}
+                    type="button"
+                    onClick={() => handleConfigChange({ frame_ms: ms })}
+                    className="rounded-md border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors"
+                    style={{
+                      borderColor: active ? "var(--accent)" : "var(--border-strong)",
+                      backgroundColor: active ? "var(--accent-soft)" : "var(--surface-1)",
+                      color: active ? "var(--accent-text)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {ms}ms
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleVirtualMic}
+                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[10px] font-medium"
+                style={{
+                  borderColor: status?.virtual_mic_active ? "var(--emerald)" : "var(--border-strong)",
+                  backgroundColor: status?.virtual_mic_active ? "var(--emerald-soft)" : "var(--surface-1)",
+                  color: status?.virtual_mic_active ? "var(--emerald)" : "var(--text-secondary)",
+                }}
+              >
+                <Mic className="h-3 w-3" />
+                {status?.virtual_mic_active ? "Mic on" : "Phone mic"}
+              </button>
+            </div>
+
+            {status && (
+              <div className="mt-3 space-y-2.5">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMute(!status.muted).then(() => setStatus({ ...status, muted: !status.muted }))
+                    }
+                    className="icon-btn h-6 w-6"
+                    aria-label={status.muted ? "Unmute" : "Mute"}
+                  >
+                    {status.muted ? (
+                      <VolumeX className="h-3.5 w-3.5" style={{ color: "var(--rose)" }} />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <span style={{ color: "var(--text-muted)" }}>Gain</span>
                   <input
                     type="range"
                     min={0}
@@ -593,285 +888,184 @@ export default function App() {
                     }}
                     className="flex-1"
                   />
-                  <span className="w-10 text-right font-mono tabular-nums">
+                  <span className="w-8 text-right font-mono text-[10px] tabular-nums">
                     {Math.round(status.volume * 100)}%
                   </span>
-                </label>
-              )}
-
-              {status && status.peers.length > 0 ? (
-                <div className="space-y-2.5">
-                  {status.peers.map((p) => (
-                    <div key={p.session_id} className="card-muted flex items-center justify-between p-3">
-                      <div className="flex items-center gap-2.5">
-                        <Smartphone className="h-4 w-4" style={{ color: "var(--accent)" }} />
-                        <div>
-                          <div className="text-xs font-semibold">{p.device_name}</div>
-                          <div className="text-[11px]" style={{ color: "var(--muted)" }}>
-                            {p.addr} · {p.codec.toUpperCase()} {p.frame_ms}ms
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                        style={{
-                          background: "color-mix(in srgb, var(--success) 16%, transparent)",
-                          color: "var(--success)",
-                        }}
-                      >
-                        {p.transport === "usb_tcp" ? <Usb className="h-3 w-3" /> : <Wifi className="h-3 w-3" />}
-                        {p.transport === "usb_tcp" ? "USB ADB" : "LAN UDP"}
-                      </span>
-                    </div>
-                  ))}
                 </div>
-              ) : (
-                <div className="card-muted p-4 text-center text-xs" style={{ color: "var(--muted)" }}>
-                  No phones connected yet. Open <strong>SoundDrop Android</strong> or tap{" "}
-                  <strong>Pair QR / PIN</strong>.
-                </div>
-              )}
-            </section>
-          </div>
 
-          {/* Engine Settings */}
-          <section className="card p-5 lg:col-span-12">
-            <div className="grid gap-5 md:grid-cols-4">
-              <div>
-                <div className="mb-2 text-xs font-semibold">Codec</div>
-                <div className="flex gap-2">
-                  {(["opus", "pcm16"] as Codec[]).map((c) => {
-                    const active = status?.config.codec === c;
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => handleConfigChange({ codec: c })}
-                        className="flex-1 cursor-pointer rounded-xl border px-3 py-2 text-xs font-medium"
-                        style={{
-                          borderColor: active ? "var(--accent)" : "var(--border)",
-                          background: active
-                            ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
-                            : "var(--surface-alt)",
-                        }}
-                      >
-                        {c === "opus" ? "Opus Low-Delay" : "PCM16 Lossless"}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-2 text-xs font-semibold">Latency / Frame Size</div>
-                <div className="flex gap-2">
-                  {[5, 10, 20].map((ms) => {
-                    const active = status?.config.frame_ms === ms;
-                    return (
-                      <button
-                        key={ms}
-                        type="button"
-                        onClick={() => handleConfigChange({ frame_ms: ms })}
-                        className="flex-1 cursor-pointer rounded-xl border px-2 py-2 text-xs font-medium"
-                        style={{
-                          borderColor: active ? "var(--accent)" : "var(--border)",
-                          background: active
-                            ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
-                            : "var(--surface-alt)",
-                        }}
-                      >
-                        {ms}ms
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-2 flex justify-between text-xs font-semibold">
-                  <span>Opus Bitrate</span>
-                  <span className="font-mono" style={{ color: "var(--muted)" }}>
-                    {status?.config.bitrate_kbps ?? 192} kbps
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-12" style={{ color: "var(--text-muted)" }}>Bitrate</span>
+                  <input
+                    type="range"
+                    min={64}
+                    max={256}
+                    step={32}
+                    value={status.config.bitrate_kbps}
+                    onChange={(e) => handleConfigChange({ bitrate_kbps: Number(e.target.value) })}
+                    className="flex-1"
+                  />
+                  <span className="w-12 text-right font-mono text-[10px] tabular-nums">
+                    {status.config.bitrate_kbps}k
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={64}
-                  max={256}
-                  step={32}
-                  value={status?.config.bitrate_kbps ?? 192}
-                  onChange={(e) => handleConfigChange({ bitrate_kbps: Number(e.target.value) })}
-                  className="mt-2 w-full"
-                />
               </div>
+            )}
+          </div>
 
-              <div>
-                <div className="mb-2 text-xs font-semibold">Phone → PC Virtual Mic</div>
+          {/* Session Metadata / Coverage Table */}
+          <div className="mt-auto pt-5">
+            <div className="border-t pt-3" style={{ borderColor: "var(--border-hairline)" }}>
+              <div className="mb-2 text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+                Coverage
+              </div>
+              <dl className="space-y-1.5 text-[11px]">
+                {[
+                  { k: "Control TCP", v: String(status?.config.control_port ?? 59420) },
+                  { k: "Media UDP", v: String(status?.config.media_udp_port ?? 59421) },
+                  { k: "USB ADB TCP", v: String(status?.config.usb_media_tcp_port ?? 59422) },
+                  { k: "Pairing PIN", v: status?.pairing.pin ?? "------" },
+                  { k: "Connected peers", v: String(peers.length) },
+                  { k: "Version", v: `v${APP_VERSION}` },
+                ].map((row) => (
+                  <div key={row.k} className="flex items-center justify-between gap-2">
+                    <dt style={{ color: "var(--text-muted)" }}>{row.k}</dt>
+                    <dd className="font-mono tabular-nums" style={{ color: "var(--text-primary)" }}>{row.v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Pair QR / PIN Dialog */}
+      <NativeDialog
+        open={pairOpen}
+        onClose={() => setPairOpen(false)}
+        labelledBy="pair-dialog-title"
+        maxWidth="400px"
+      >
+        <div className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h1 id="pair-dialog-title" className="flex items-center gap-2 text-[13px] font-semibold">
+              <ShieldCheck className="h-4 w-4" style={{ color: "var(--emerald)" }} />
+              Device Pairing
+            </h1>
+            <button type="button" onClick={() => setPairOpen(false)} className="icon-btn" aria-label="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex flex-col items-center gap-3.5 text-center">
+            {status?.pairing.usb_tether_uri && (
+              <div className="flex w-full gap-1.5">
                 <button
                   type="button"
-                  onClick={handleVirtualMic}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium"
+                  onClick={() => setQrMode("lan")}
+                  className="flex-1 rounded-md border px-3 py-1.5 text-[11px] font-medium"
                   style={{
-                    borderColor: status?.virtual_mic_active ? "var(--success)" : "var(--border)",
-                    background: status?.virtual_mic_active
-                      ? "color-mix(in srgb, var(--success) 12%, var(--surface))"
-                      : "var(--surface-alt)",
+                    borderColor: qrMode === "lan" ? "var(--accent)" : "var(--border-strong)",
+                    backgroundColor: qrMode === "lan" ? "var(--accent-soft)" : "var(--surface-1)",
+                    color: qrMode === "lan" ? "var(--accent-text)" : "var(--text-secondary)",
                   }}
                 >
-                  <Mic className="h-4 w-4" />
-                  {status?.virtual_mic_active ? "Virtual Mic Active" : "Enable Virtual Mic"}
+                  LAN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrMode("usb_tether")}
+                  className="flex-1 rounded-md border px-3 py-1.5 text-[11px] font-medium"
+                  style={{
+                    borderColor: qrMode === "usb_tether" ? "var(--accent)" : "var(--border-strong)",
+                    backgroundColor: qrMode === "usb_tether" ? "var(--accent-soft)" : "var(--surface-1)",
+                    color: qrMode === "usb_tether" ? "var(--accent-text)" : "var(--text-secondary)",
+                  }}
+                >
+                  USB Tethering
                 </button>
               </div>
+            )}
+            {qrSvg && <div className="rounded-lg bg-white p-2" dangerouslySetInnerHTML={{ __html: qrSvg }} />}
+            <div className="font-mono text-2xl font-medium tracking-[0.28em]">{status?.pairing.pin}</div>
+            <div className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+              {qrMode === "usb_tether" && status?.pairing.usb_tether_ip
+                ? status.pairing.usb_tether_ip
+                : status?.pairing.ip}
+              :{status?.pairing.control_port}
             </div>
-          </section>
-        </main>
-
-        {/* Native <dialog> — Pair QR / PIN */}
-        <dialog ref={pairDialogRef} aria-labelledby="pair-dialog-title">
-          <div className="p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h1 id="pair-dialog-title" className="flex items-center gap-2 text-lg font-bold">
-                <ShieldCheck className="h-5 w-5" style={{ color: "var(--success)" }} />
-                Encrypted Device Pairing
-              </h1>
-              <form method="dialog">
-                <button type="submit" className="card-muted cursor-pointer p-1.5" aria-label="Close">
-                  <X className="h-4 w-4" />
-                </button>
-              </form>
-            </div>
-            <div className="flex flex-col items-center gap-4 text-center">
-              {status?.pairing.usb_tether_uri && (
-                <div className="flex w-full gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQrMode("lan")}
-                    className="flex-1 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      borderColor: qrMode === "lan" ? "var(--accent)" : "var(--border)",
-                      background:
-                        qrMode === "lan"
-                          ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
-                          : "var(--surface-alt)",
-                    }}
-                  >
-                    Wi-Fi LAN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQrMode("usb_tether")}
-                    className="flex-1 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      borderColor: qrMode === "usb_tether" ? "var(--accent)" : "var(--border)",
-                      background:
-                        qrMode === "usb_tether"
-                          ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
-                          : "var(--surface-alt)",
-                    }}
-                  >
-                    USB Tethering
-                  </button>
-                </div>
-              )}
-              {qrSvg && (
-                <div
-                  className="rounded-2xl bg-white p-3 shadow-sm"
-                  dangerouslySetInnerHTML={{ __html: qrSvg }}
-                />
-              )}
-              <div>
-                <div className="text-xs uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                  6-Digit Pairing PIN
-                </div>
-                <div className="mt-1 font-mono text-3xl font-bold tracking-[0.28em]">
-                  {status?.pairing.pin}
-                </div>
-                <div className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                  Host:{" "}
-                  {qrMode === "usb_tether" && status?.pairing.usb_tether_ip
-                    ? status.pairing.usb_tether_ip
-                    : status?.pairing.ip}
-                  :{status?.pairing.control_port} · X25519 + ChaCha20-Poly1305
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  const p = await regeneratePin();
-                  setStatus((prev) => (prev ? { ...prev, pairing: p } : prev));
-                }}
-                className="card-muted inline-flex cursor-pointer items-center gap-2 px-4 py-2 text-xs font-medium"
-              >
-                <RefreshCw className="h-3.5 w-3.5" /> Rotate PIN
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const p = await regeneratePin();
+                setStatus((prev) => (prev ? { ...prev, pairing: p } : prev));
+                pushToast("PIN rotated", "info");
+              }}
+              className="btn-secondary"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Rotate PIN
+            </button>
           </div>
-        </dialog>
+        </div>
+      </NativeDialog>
 
-        {/* Native <dialog> — Diagnostics / Doctor */}
-        <dialog ref={doctorDialogRef} aria-labelledby="doctor-dialog-title">
-          <div className="p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h1 id="doctor-dialog-title" className="flex items-center gap-2 text-lg font-bold">
-                <Stethoscope className="h-5 w-5" style={{ color: "var(--accent)" }} />
-                System Doctor
-              </h1>
-              <form method="dialog">
-                <button type="submit" className="card-muted cursor-pointer p-1.5" aria-label="Close">
-                  <X className="h-4 w-4" />
-                </button>
-              </form>
-            </div>
-            <div className="space-y-2.5">
-              {doctor?.checks.map((c) => (
-                <div key={c.name} className="card-muted p-3">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span>{c.name}</span>
-                    <span
-                      style={{
-                        color:
-                          c.status === "ok"
-                            ? "var(--success)"
-                            : c.status === "warn"
-                              ? "var(--warn)"
-                              : "var(--danger)",
-                      }}
-                    >
-                      {c.status.toUpperCase()}
-                    </span>
+      {/* Doctor Dialog */}
+      <NativeDialog
+        open={doctorOpen}
+        onClose={() => setDoctorOpen(false)}
+        labelledBy="doctor-dialog-title"
+        maxWidth="480px"
+      >
+        <div className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h1 id="doctor-dialog-title" className="text-[13px] font-semibold">System Doctor</h1>
+            <button type="button" onClick={() => setDoctorOpen(false)} className="icon-btn" aria-label="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {doctor?.checks.map((c) => (
+              <div key={c.name} className="well px-3 py-2 text-[11px]">
+                <div className="flex items-center justify-between font-medium">
+                  <span>{c.name}</span>
+                  <span
+                    className="font-mono text-[10px]"
+                    style={{
+                      color:
+                        c.status === "ok"
+                          ? "var(--emerald)"
+                          : c.status === "warn"
+                            ? "var(--signal)"
+                            : "var(--rose)",
+                    }}
+                  >
+                    {c.status.toUpperCase()}
+                  </span>
+                </div>
+                <div className="mt-0.5" style={{ color: "var(--text-muted)" }}>{c.detail}</div>
+                {c.hint && (
+                  <div className="mt-1 font-mono text-[10px]" style={{ color: "var(--accent-text)" }}>
+                    {c.hint}
                   </div>
-                  <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                    {c.detail}
-                  </p>
-                  {c.hint && (
-                    <p className="mt-1 text-[11px]" style={{ color: "var(--accent)" }}>
-                      {c.hint}
-                    </p>
-                  )}
+                )}
+              </div>
+            ))}
+            {doctor && doctor.firewall_commands.length > 0 && (
+              <div className="well p-2.5">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-medium uppercase" style={{ color: "var(--text-muted)" }}>
+                  <span>UFW rules</span>
+                  <button type="button" onClick={() => copyText(doctor.firewall_commands.join("\n"), "UFW rules")} className="btn-ghost h-5 px-1.5 text-[10px]">
+                    Copy
+                  </button>
                 </div>
-              ))}
-              {doctor && doctor.firewall_commands.length > 0 && (
-                <div className="card-muted p-3">
-                  <div className="mb-1.5 text-xs font-semibold">Suggested UFW Commands</div>
-                  <pre className="overflow-x-auto text-[11px] leading-relaxed">
-                    {doctor.firewall_commands.join("\n")}
-                  </pre>
-                </div>
-              )}
-            </div>
+                <pre className="overflow-x-auto font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                  {doctor.firewall_commands.join("\n")}
+                </pre>
+              </div>
+            )}
           </div>
-        </dialog>
+        </div>
+      </NativeDialog>
 
-        {toast && (
-          <div
-            className="fixed right-5 bottom-5 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl"
-            style={{ background: "var(--surface)", borderColor: "var(--accent)" }}
-            role="status"
-          >
-            {toast}
-          </div>
-        )}
-      </div>
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -4,6 +4,14 @@ All notable changes to SoundDrop will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-29
+
+### Changed
+- **Full UI Refactor (Veritron Design System):**
+  - **Desktop:** Rebuilt as a flat two-pane Veritron workstation — compact operational top toolbar, 4-column flat KPI strip (`RTT`, `Jitter`, `Packet Loss`, `Bitrate`), interactive dot-grid **Signal Map** (`Source` → `Encoder` → `Transport` → `Receiver`) with live level meters & jitter histogram, and a full-height right **Session overview** inspector rail with numbered `01`/`02`/`03` audio source queue, USB bridges, engine control chips, and coverage metadata table; bundled offline `Inter` & `JetBrains Mono` fonts with zero-FOUC dark/light theme toggle.
+  - **Android:** Refactored Material 3 dark/light palettes and `MainActivity` cards/wells/chips to the exact Veritron graphite/paper + indigo accent tokens with a compact masthead and monospace telemetry wells.
+  - **Website:** Aligned CSS tokens, header, footer, typography, and landing/docs styling with Veritron.
+
 ## [0.1.2] - 2026-12-29
 
 ### Added
