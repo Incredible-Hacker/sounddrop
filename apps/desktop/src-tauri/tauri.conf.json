@@ -27,7 +27,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "category": "AudioVideo",
+    "category": "Utility",
     "shortDescription": "Ultra-low-latency encrypted PC to Android audio streaming",
     "longDescription": "SoundDrop streams high-quality, end-to-end encrypted audio between your PC and Android phone over LAN UDP+Opus or one-click USB ADB.",
     "license": "MIT",
