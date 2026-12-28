@@ -21,11 +21,10 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The release matrix builds:
-- Linux: Desktop `.AppImage` / `.deb` + `sounddrop-cli` tar.gz
-- Windows: Desktop `.msi` / `.exe` + `sounddrop-cli` zip
-- macOS: Desktop `.dmg` + `sounddrop-cli` tar.gz
-- Android: APK (unsigned unless signing secrets are configured)
+The release matrix builds native installers directly (no `.zip` or `.tar.gz` archives):
+- Linux: `.deb`, `.rpm`, `.AppImage`
+- Windows: `.exe` (NSIS), `.msi`
+- Android: `.apk` (`sounddrop-<tag>-android.apk`)
 - `SHA256SUMS.txt` checksum manifest
 
 ### Optional Android Release Signing Secrets

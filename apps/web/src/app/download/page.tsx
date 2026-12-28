@@ -20,9 +20,8 @@ export default function DownloadPage() {
             </div>
           </div>
           <ul className="mt-4 space-y-1.5 text-sm" style={{ color: "var(--muted)" }}>
-            <li>• Linux: `.AppImage` and `.deb` (PipeWire &amp; PulseAudio native)</li>
-            <li>• Windows: `.msi` / `.exe` installer</li>
-            <li>• macOS: `.dmg` universal bundle</li>
+            <li>• Linux: `.deb`, `.rpm`, and `.AppImage` (PipeWire &amp; PulseAudio native)</li>
+            <li>• Windows: `.exe` (NSIS) and `.msi` installers</li>
           </ul>
           <a
             href={RELEASE_URL}
