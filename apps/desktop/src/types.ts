@@ -75,6 +75,8 @@ export interface AudioLevels {
   left_peak_db: number;
   right_peak_db: number;
   clipping: boolean;
+  spectrum?: number[];
+  waveform?: number[];
 }
 
 export interface TelemetrySnapshot {

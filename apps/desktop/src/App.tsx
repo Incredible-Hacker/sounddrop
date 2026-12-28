@@ -39,6 +39,7 @@ import {
   toggleVirtualSpeaker,
   updateStreamConfig,
 } from "./api";
+import { AudioAnalyzer } from "./components/AudioAnalyzer";
 import { NativeDialog } from "./components/NativeDialog";
 import { ToastStack, type ToastItem, type ToastTone } from "./components/ToastStack";
 import type {
@@ -54,11 +55,7 @@ import type {
   UsbTetherInterface,
 } from "./types";
 
-const APP_VERSION = "0.2.0";
-
-function dbToPercent(db: number): number {
-  return Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-}
+const APP_VERSION = "0.2.1";
 
 function shortSourceName(name: string): string {
   return name.replace("High Definition Audio Controller ", "").replace("Digital Stereo ", "");
@@ -318,7 +315,7 @@ export default function App() {
                     : "var(--text-muted)",
               }}
             />
-            <span className="font-mono tabular-nums" style={{ color: "var(--text-primary)" }}>
+            <span className="tabular-nums" style={{ color: "var(--text-primary)" }}>
               {status ? `${status.pairing.ip}:${status.config.control_port}` : "127.0.0.1:59420"}
             </span>
           </div>
@@ -334,7 +331,7 @@ export default function App() {
           </div>
 
           <div
-            className="hidden h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-[11px] lg:inline-flex"
+            className="hidden h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] lg:inline-flex"
             style={{ backgroundColor: "var(--surface-1)", borderColor: "var(--border-strong)", color: "var(--text-secondary)" }}
           >
             <span>{(status?.config.codec ?? "opus").toUpperCase()}</span>
@@ -400,7 +397,7 @@ export default function App() {
               <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
                 Round-trip RTT
               </div>
-              <div className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums">
+              <div className="mt-1.5 text-[26px] leading-none font-normal tabular-nums">
                 {telemetry.rtt_ms.toFixed(1)}
                 <span className="ml-1 text-xs" style={{ color: "var(--text-muted)" }}>ms</span>
               </div>
@@ -414,7 +411,7 @@ export default function App() {
                 Jitter (RFC 3550)
               </div>
               <div
-                className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums"
+                className="mt-1.5 text-[26px] leading-none font-normal tabular-nums"
                 style={{ color: telemetry.jitter_ms > 20 ? "var(--signal)" : "var(--text-primary)" }}
               >
                 {telemetry.jitter_ms.toFixed(1)}
@@ -430,7 +427,7 @@ export default function App() {
                 Packet Loss
               </div>
               <div
-                className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums"
+                className="mt-1.5 text-[26px] leading-none font-normal tabular-nums"
                 style={{ color: hasLossWarn ? "var(--signal)" : "var(--text-primary)" }}
               >
                 {telemetry.packet_loss_pct.toFixed(1)}
@@ -445,7 +442,7 @@ export default function App() {
               <div className="text-[10px] font-medium tracking-[0.06em] uppercase" style={{ color: "var(--text-muted)" }}>
                 Stream Bitrate
               </div>
-              <div className="mt-1.5 font-mono text-[26px] leading-none font-normal tabular-nums">
+              <div className="mt-1.5 text-[26px] leading-none font-normal tabular-nums">
                 {telemetry.bitrate_kbps.toFixed(0)}
                 <span className="ml-1 text-xs" style={{ color: "var(--text-muted)" }}>kbps</span>
               </div>
@@ -455,8 +452,13 @@ export default function App() {
             </div>
           </section>
 
+          {/* Live Real-Time Audio Analyzer (FFT Spectrum + Oscilloscope) */}
+          <section className="panel p-4" aria-label="Real-time audio analysis">
+            <AudioAnalyzer levels={levels} />
+          </section>
+
           {/* Primary Focal Panel — Signal Map (Dot-grid topology) */}
-          <section className="panel flex min-h-[340px] flex-1 flex-col overflow-hidden">
+          <section className="panel flex min-h-[260px] flex-1 flex-col overflow-hidden">
             <div
               className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
               style={{ borderColor: "var(--border-hairline)" }}
@@ -520,16 +522,16 @@ export default function App() {
                     <span className="inline-flex items-center gap-1.5">
                       <Speaker className="h-3 w-3" /> Source
                     </span>
-                    <span className="font-mono">01</span>
+                    <span className="tabular-nums">01</span>
                   </div>
                   <div className="mt-2 truncate text-[13px] font-semibold">
                     {activeSource ? shortSourceName(activeSource.name) : "Unassigned"}
                   </div>
-                  <div className="mt-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <div className="mt-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
                     {levels.left_rms_db.toFixed(1)} / {levels.right_rms_db.toFixed(1)} dBFS
                   </div>
                   <div className="mt-2.5 flex items-center gap-1.5">
-                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px]" style={{ color: "var(--text-secondary)" }}>
                       {status?.virtual_speaker_active ? "Phone-Only" : "Mirror"}
                     </span>
                   </div>
@@ -541,16 +543,16 @@ export default function App() {
                     <span className="inline-flex items-center gap-1.5">
                       <Cpu className="h-3 w-3" /> Encoder
                     </span>
-                    <span className="font-mono">02</span>
+                    <span className="tabular-nums">02</span>
                   </div>
                   <div className="mt-2 text-[13px] font-semibold">
                     {(status?.config.codec ?? "opus").toUpperCase()} · {status?.config.frame_ms ?? 10}ms
                   </div>
-                  <div className="mt-1 inline-flex items-center gap-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <div className="mt-1 inline-flex items-center gap-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
                     <Lock className="h-3 w-3" /> ChaCha20-Poly1305
                   </div>
                   <div className="mt-2.5 flex items-center gap-1.5">
-                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px]" style={{ color: "var(--text-secondary)" }}>
                       {status?.config.bitrate_kbps ?? 192} kbps
                     </span>
                   </div>
@@ -575,14 +577,14 @@ export default function App() {
                       )}
                       Transport
                     </span>
-                    <span className="font-mono">03</span>
+                    <span className="tabular-nums">03</span>
                   </div>
                   <div className="mt-2 text-[13px] font-semibold">{transportTitle}</div>
-                  <div className="mt-1 truncate font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <div className="mt-1 truncate text-[11px]" style={{ color: "var(--text-muted)" }}>
                     {usbTethers[0]?.ip ?? status?.pairing.ip ?? "0.0.0.0"}
                   </div>
                   <div className="mt-2.5 flex items-center gap-1.5">
-                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px]" style={{ color: "var(--text-secondary)" }}>
                       {usbTethers.length > 0 ? usbTethers[0].interface : `UDP :${status?.config.media_udp_port ?? 59421}`}
                     </span>
                   </div>
@@ -594,17 +596,17 @@ export default function App() {
                     <span className="inline-flex items-center gap-1.5">
                       <Smartphone className="h-3 w-3" /> Receiver
                     </span>
-                    <span className="font-mono">04</span>
+                    <span className="tabular-nums">04</span>
                   </div>
                   <div className="mt-2 truncate text-[13px] font-semibold">
                     {primaryPeer ? primaryPeer.device_name : "Awaiting peer"}
                   </div>
-                  <div className="mt-1 truncate font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <div className="mt-1 truncate text-[11px]" style={{ color: "var(--text-muted)" }}>
                     {primaryPeer ? `${primaryPeer.addr} · ${primaryPeer.codec.toUpperCase()}` : "Scan QR or enter PIN"}
                   </div>
                   <div className="mt-2.5 flex items-center gap-1.5">
                     <span
-                      className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                      className="rounded px-1.5 py-0.5 text-[10px]"
                       style={{
                         backgroundColor: primaryPeer ? "var(--signal-soft)" : "var(--bg-subtle)",
                         color: primaryPeer ? "var(--signal)" : "var(--text-secondary)",
@@ -616,61 +618,27 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Bottom live level + jitter histogram bar */}
+              {/* Bottom compact jitter histogram bar */}
               <div
-                className="mt-6 grid gap-4 border-t pt-3.5 md:grid-cols-2"
+                className="mt-5 border-t pt-3"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[10px] tracking-[0.05em] uppercase" style={{ color: "var(--text-muted)" }}>
-                    <span>Output level (L / R)</span>
-                    <span className="font-mono tabular-nums" style={{ color: levels.clipping ? "var(--rose)" : "var(--text-secondary)" }}>
-                      {levels.clipping ? "CLIP" : `${levels.left_rms_db.toFixed(1)} / ${levels.right_rms_db.toFixed(1)} dBFS`}
-                    </span>
-                  </div>
-                  {[levels.left_rms_db, levels.right_rms_db].map((rms, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <span className="w-3 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        {idx === 0 ? "L" : "R"}
-                      </span>
-                      <div className="relative h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--surface-3)" }}>
-                        <div
-                          className="h-full rounded-full transition-[width] duration-75"
-                          style={{
-                            width: `${dbToPercent(rms)}%`,
-                            backgroundColor: levels.clipping ? "var(--rose)" : "var(--emerald)",
-                          }}
-                        />
-                        <div
-                          className="absolute top-0 bottom-0 w-0.5"
-                          style={{
-                            left: `${dbToPercent(idx === 0 ? levels.left_peak_db : levels.right_peak_db)}%`,
-                            backgroundColor: "var(--text-primary)",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+                <div className="mb-2 flex items-center justify-between text-[10px] tracking-[0.05em] uppercase" style={{ color: "var(--text-muted)" }}>
+                  <span>Network jitter trace</span>
+                  <span className="tabular-nums">peak {maxJitter.toFixed(0)} ms</span>
                 </div>
-
-                <div>
-                  <div className="mb-2 flex items-center justify-between text-[10px] tracking-[0.05em] uppercase" style={{ color: "var(--text-muted)" }}>
-                    <span>Jitter histogram</span>
-                    <span className="font-mono tabular-nums">peak {maxJitter.toFixed(0)} ms</span>
-                  </div>
-                  <div className="flex h-8 items-end gap-[3px]">
-                    {jitterHistory.map((v, i) => (
-                      <div
-                        key={i}
-                        className="flex-1 rounded-t-[2px]"
-                        style={{
-                          height: `${Math.max(8, Math.min(100, (v / maxJitter) * 100))}%`,
-                          backgroundColor: v > 20 ? "var(--signal)" : "var(--border-control)",
-                          opacity: v > 0 ? 0.9 : 0.35,
-                        }}
-                      />
-                    ))}
-                  </div>
+                <div className="flex h-7 items-end gap-[3px]">
+                  {jitterHistory.map((v, i) => (
+                    <div
+                      key={i}
+                      className="flex-1 rounded-t-[2px]"
+                      style={{
+                        height: `${Math.max(10, Math.min(100, (v / maxJitter) * 100))}%`,
+                        backgroundColor: v > 20 ? "var(--signal)" : "var(--border-control)",
+                        opacity: v > 0 ? 0.9 : 0.35,
+                      }}
+                    />
+                  ))}
                 </div>
               </div>
             </div>
@@ -716,7 +684,7 @@ export default function App() {
                     data-selected={selected}
                   >
                     <span
-                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[10px]"
+                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px]"
                       style={{
                         borderColor: selected ? "var(--accent)" : "var(--border-strong)",
                         color: selected ? "var(--accent-text)" : "var(--text-muted)",
@@ -733,7 +701,7 @@ export default function App() {
                           {isMic ? "Mic" : d.kind === "virtual_sink" ? "Virtual" : "Monitor"}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      <div className="mt-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                         {d.sample_rate} Hz · {d.channels}ch{d.is_default ? " · default" : ""}
                       </div>
                     </div>
@@ -751,7 +719,7 @@ export default function App() {
                 {usbTethers.map((ut) => (
                   <div key={ut.interface} className="well p-2.5 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-medium">{ut.interface} · {ut.ip}</span>
+                      <span className="font-medium">{ut.interface} · {ut.ip}</span>
                       <span style={{ color: ut.firewall_allowed ? "var(--emerald)" : "var(--signal)" }}>
                         {ut.firewall_allowed ? "Ready" : "UFW"}
                       </span>
@@ -787,7 +755,7 @@ export default function App() {
                   <div key={d.serial} className="well flex items-center justify-between gap-2 px-2.5 py-2 text-[11px]">
                     <div className="min-w-0">
                       <div className="truncate font-medium">{d.model}</div>
-                      <div className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>{d.serial}</div>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{d.serial}</div>
                     </div>
                     <button
                       type="button"
@@ -814,7 +782,7 @@ export default function App() {
                     key={c}
                     type="button"
                     onClick={() => handleConfigChange({ codec: c })}
-                    className="rounded-md border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors"
+                    className="rounded-md border px-2.5 py-1 text-[10px] font-medium transition-colors"
                     style={{
                       borderColor: active ? "var(--signal)" : "var(--border-strong)",
                       backgroundColor: active ? "var(--signal-soft)" : "var(--surface-1)",
@@ -832,7 +800,7 @@ export default function App() {
                     key={ms}
                     type="button"
                     onClick={() => handleConfigChange({ frame_ms: ms })}
-                    className="rounded-md border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors"
+                    className="rounded-md border px-2.5 py-1 text-[10px] font-medium transition-colors"
                     style={{
                       borderColor: active ? "var(--accent)" : "var(--border-strong)",
                       backgroundColor: active ? "var(--accent-soft)" : "var(--surface-1)",
@@ -888,7 +856,7 @@ export default function App() {
                     }}
                     className="flex-1"
                   />
-                  <span className="w-8 text-right font-mono text-[10px] tabular-nums">
+                  <span className="w-8 text-right text-[10px] tabular-nums">
                     {Math.round(status.volume * 100)}%
                   </span>
                 </div>
@@ -904,7 +872,7 @@ export default function App() {
                     onChange={(e) => handleConfigChange({ bitrate_kbps: Number(e.target.value) })}
                     className="flex-1"
                   />
-                  <span className="w-12 text-right font-mono text-[10px] tabular-nums">
+                  <span className="w-12 text-right text-[10px] tabular-nums">
                     {status.config.bitrate_kbps}k
                   </span>
                 </div>
@@ -929,7 +897,7 @@ export default function App() {
                 ].map((row) => (
                   <div key={row.k} className="flex items-center justify-between gap-2">
                     <dt style={{ color: "var(--text-muted)" }}>{row.k}</dt>
-                    <dd className="font-mono tabular-nums" style={{ color: "var(--text-primary)" }}>{row.v}</dd>
+                    <dd className="tabular-nums" style={{ color: "var(--text-primary)" }}>{row.v}</dd>
                   </div>
                 ))}
               </dl>
@@ -985,8 +953,8 @@ export default function App() {
               </div>
             )}
             {qrSvg && <div className="rounded-lg bg-white p-2" dangerouslySetInnerHTML={{ __html: qrSvg }} />}
-            <div className="font-mono text-2xl font-medium tracking-[0.28em]">{status?.pairing.pin}</div>
-            <div className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <div className="text-2xl font-medium tracking-[0.28em]">{status?.pairing.pin}</div>
+            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
               {qrMode === "usb_tether" && status?.pairing.usb_tether_ip
                 ? status.pairing.usb_tether_ip
                 : status?.pairing.ip}
@@ -1027,7 +995,7 @@ export default function App() {
                 <div className="flex items-center justify-between font-medium">
                   <span>{c.name}</span>
                   <span
-                    className="font-mono text-[10px]"
+                    className="text-[10px]"
                     style={{
                       color:
                         c.status === "ok"
@@ -1042,7 +1010,7 @@ export default function App() {
                 </div>
                 <div className="mt-0.5" style={{ color: "var(--text-muted)" }}>{c.detail}</div>
                 {c.hint && (
-                  <div className="mt-1 font-mono text-[10px]" style={{ color: "var(--accent-text)" }}>
+                  <div className="mt-1 text-[10px]" style={{ color: "var(--accent-text)" }}>
                     {c.hint}
                   </div>
                 )}
@@ -1056,7 +1024,7 @@ export default function App() {
                     Copy
                   </button>
                 </div>
-                <pre className="overflow-x-auto font-mono text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                <pre className="overflow-x-auto text-[10px]" style={{ color: "var(--text-secondary)" }}>
                   {doctor.firewall_commands.join("\n")}
                 </pre>
               </div>

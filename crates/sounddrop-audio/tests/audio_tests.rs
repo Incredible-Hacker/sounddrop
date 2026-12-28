@@ -82,6 +82,8 @@ fn vu_meter_levels() {
     let l_lvl = meter.compute_stereo_i16(&loud);
     assert!(l_lvl.left_rms_db > -1.0);
     assert!(l_lvl.clipping);
+    assert_eq!(l_lvl.spectrum.len(), 32);
+    assert_eq!(l_lvl.waveform.len(), 64);
 }
 
 #[test]

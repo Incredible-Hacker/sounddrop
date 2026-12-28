@@ -4,6 +4,16 @@ All notable changes to SoundDrop will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-29
+
+### Added
+- **Real-Time FFT Audio Analyzer (Desktop & Android):**
+  - Pure-Rust 256-point Hann-windowed radix-2 FFT (`meter.rs`) computing 32 log-spaced frequency bands and 64-sample waveforms from live PipeWire capture frames, rendered at 60fps in `AudioAnalyzer.tsx` (`Split` / `Spectrum` / `Waveform` + stereo peak meters).
+  - Pure-Kotlin 256-point Hann-windowed radix-2 FFT (`AudioAnalyzer.kt`) fed directly from incoming AAudio PCM16 frames in `SoundDropService.kt` (~30fps) with 24-band spectrum, waveform oscilloscope, peak caps, and `Split` / `Spectrum` / `Wave` toggle.
+
+### Changed
+- **No Monospace Fonts:** Replaced JetBrains Mono / `FontFamily.Monospace` across Desktop and Android UI with clean sans-serif (`Inter` / Roboto) using `tabular-nums` / `tnum`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Changed

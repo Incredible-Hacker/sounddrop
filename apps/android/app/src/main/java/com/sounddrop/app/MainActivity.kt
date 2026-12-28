@@ -47,7 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import com.sounddrop.app.data.PairingParser
 import com.sounddrop.app.discovery.HostDiscovery
 import com.sounddrop.app.service.SoundDropService
+import com.sounddrop.app.ui.AudioAnalyzerPanel
 import com.sounddrop.app.ui.SoundDropTheme
 import kotlinx.coroutines.delay
 
@@ -160,6 +162,8 @@ private fun SoundDropScreen(
     var enableMic by remember { mutableStateOf(false) }
     var preferExclusive by remember { mutableStateOf(true) }
 
+    val signalAmber = Color(0xFFE8B45C)
+
     LaunchedEffect(Unit) {
         while (true) {
             discovery.probeUsbTunnel()
@@ -172,14 +176,14 @@ private fun SoundDropScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Veritron-style compact masthead
+        // Compact Veritron masthead
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -199,7 +203,6 @@ private fun SoundDropScreen(
                         color = MaterialTheme.colorScheme.onPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
                     )
                 }
                 Column {
@@ -209,21 +212,16 @@ private fun SoundDropScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "SDP/1 · ChaCha20-Poly1305 · AAudio",
+                        text = "SDP/1 · AAudio Low-Latency",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace,
                     )
                 }
             }
 
             Surface(
                 shape = CircleShape,
-                color = if (stream.connected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
@@ -236,14 +234,14 @@ private fun SoundDropScreen(
                             .size(6.dp)
                             .clip(CircleShape)
                             .background(
-                                if (stream.connected) MaterialTheme.colorScheme.secondary
+                                if (stream.connected) signalAmber
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                     )
                     Text(
-                        text = if (stream.connected) "Live" else "Idle",
+                        text = if (stream.connected) "Live" else "Standby",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (stream.connected) MaterialTheme.colorScheme.onSecondaryContainer
+                        color = if (stream.connected) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -253,11 +251,11 @@ private fun SoundDropScreen(
         // USB Tethering Banner
         if (usbTether.active && !stream.connected) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "USB Tethering Active",
                         style = MaterialTheme.typography.titleSmall,
@@ -267,9 +265,8 @@ private fun SoundDropScreen(
                     if (usbTether.pcCandidates.isNotEmpty()) {
                         val pcIp = usbTether.pcCandidates.first()
                         Text(
-                            "Detected PC at $pcIp over USB tethering (zero Wi-Fi jitter).",
+                            "PC detected at $pcIp over USB.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Button(
                             onClick = {
@@ -281,13 +278,12 @@ private fun SoundDropScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Connect over USB Tethering (5ms)")
+                            Text("Connect via USB Tethering (5ms)")
                         }
                     } else {
                         Text(
-                            "Phone USB IP: ${usbTether.localIp ?: "active"}. Check PC firewall allows the USB interface or enter PC USB IP below.",
+                            "Phone USB IP: ${usbTether.localIp ?: "active"} — allow USB interface in PC firewall or enter PC USB IP below.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -297,19 +293,19 @@ private fun SoundDropScreen(
         // USB ADB Banner
         if (usbReady && !stream.connected) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "PC via USB ADB Ready",
+                        "USB ADB Tunnel Ready",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     Text(
-                        "Tunnel detected on 127.0.0.1:59420. Enter your 6-digit PIN to connect.",
+                        "127.0.0.1:59420 reachable over cable.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Button(
@@ -318,19 +314,33 @@ private fun SoundDropScreen(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Connect over USB ADB")
+                        Text("Connect via USB ADB")
                     }
                 }
             }
         }
 
         if (stream.connected) {
+            // Flat 3-column KPI strip (Veritron style)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MetricWell("RTT", "%.1f".format(stream.rttMs), "ms", false, signalAmber, Modifier.weight(1f))
+                MetricWell("Jitter", "%.1f".format(stream.jitterMs), "ms", stream.jitterMs > 20f, signalAmber, Modifier.weight(1f))
+                MetricWell("Loss", "%.1f".format(stream.packetLossPct), "%", stream.packetLossPct >= 1f, signalAmber, Modifier.weight(1f))
+            }
+
+            // Live FFT Spectrum + Waveform Analyzer
+            AudioAnalyzerPanel(levels = stream.levels)
+
+            // Playback controls & session metadata
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -339,26 +349,15 @@ private fun SoundDropScreen(
                         Column {
                             Text(
                                 text = if (stream.transport == "usb_tcp") "USB ADB Stream" else "LAN / Tethering Stream",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.secondary,
                             )
                             Text(
-                                text = "${stream.host} · ${stream.codec.uppercase()}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
+                                text = "${stream.host} · ${stream.codec.uppercase()} · Buffer %.0f ms".format(stream.bufferMs),
+                                style = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricWell("RTT", "%.1f ms".format(stream.rttMs), Modifier.weight(1f))
-                        MetricWell("Jitter", "%.1f ms".format(stream.jitterMs), Modifier.weight(1f))
-                        MetricWell("Loss", "%.1f%%".format(stream.packetLossPct), Modifier.weight(1f))
                     }
 
                     Column {
@@ -369,8 +368,7 @@ private fun SoundDropScreen(
                             Text("Volume", style = MaterialTheme.typography.labelMedium)
                             Text(
                                 "${(stream.volume * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
                             )
                         }
                         Slider(
@@ -395,11 +393,11 @@ private fun SoundDropScreen(
             }
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Connect to PC",
                         style = MaterialTheme.typography.titleSmall,
@@ -407,28 +405,54 @@ private fun SoundDropScreen(
                     )
 
                     if (lanHosts.isNotEmpty()) {
-                        Text(
-                            "DISCOVERED ON LAN",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        lanHosts.forEach { d ->
-                            FilterChip(
-                                selected = host == d.host,
-                                onClick = { host = d.host },
-                                label = { Text("${d.name} (${d.host})") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "DISCOVERED ON LAN",
+                                style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            lanHosts.forEachIndexed { idx, d ->
+                                val selected = host == d.host
+                                Surface(
+                                    onClick = { host = d.host },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            "%02d".format(idx + 1),
+                                            style = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum"),
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            d.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            d.host,
+                                            style = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
                     OutlinedTextField(
                         value = host,
                         onValueChange = { host = it },
-                        label = { Text("PC IP Address (or 127.0.0.1 for USB)") },
+                        label = { Text("PC IP address (or 127.0.0.1 for USB)") },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -436,7 +460,7 @@ private fun SoundDropScreen(
                     OutlinedTextField(
                         value = pin,
                         onValueChange = { if (it.length <= 6) pin = it },
-                        label = { Text("6-Digit Pairing PIN") },
+                        label = { Text("6-digit pairing PIN") },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -447,7 +471,12 @@ private fun SoundDropScreen(
                             FilterChip(
                                 selected = frameMs == ms,
                                 onClick = { frameMs = ms },
-                                label = { Text("${ms}ms", fontFamily = FontFamily.Monospace) },
+                                label = {
+                                    Text(
+                                        "${ms}ms",
+                                        style = TextStyle(fontSize = 12.sp, fontFeatureSettings = "tnum"),
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -504,9 +533,8 @@ private fun SoundDropScreen(
 
                     if (stream.statusText != "Idle") {
                         Text(
-                            text = "Status: ${stream.statusText}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            text = stream.statusText,
+                            style = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -517,28 +545,44 @@ private fun SoundDropScreen(
 }
 
 @Composable
-private fun MetricWell(label: String, value: String, modifier: Modifier = Modifier) {
+private fun MetricWell(
+    label: String,
+    value: String,
+    unit: String,
+    warn: Boolean,
+    signalColor: Color,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.Start,
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
+                style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    value,
+                    style = TextStyle(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (warn) signalColor else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    unit,
+                    style = TextStyle(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
         }
     }
 }

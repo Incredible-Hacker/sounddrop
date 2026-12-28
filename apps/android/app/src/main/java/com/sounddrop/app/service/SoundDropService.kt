@@ -16,6 +16,8 @@ import androidx.core.app.NotificationCompat
 import com.sounddrop.app.MainActivity
 import com.sounddrop.app.nativebridge.NativeAudio
 import com.sounddrop.app.nativebridge.NativeEngine
+import com.sounddrop.app.ui.AudioFftMeter
+import com.sounddrop.app.ui.AudioFrameLevels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +45,7 @@ data class StreamUiState(
     val underruns: Long = 0L,
     val volume: Float = 1f,
     val micEnabled: Boolean = false,
+    val levels: AudioFrameLevels = AudioFrameLevels(),
 )
 
 class SoundDropService : Service() {
@@ -170,6 +173,8 @@ class SoundDropService : Service() {
 
             val playBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
             val micBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
+            val fftMeter = AudioFftMeter()
+            var lastMeterEmitMs = 0L
 
             updateNotification(if (isUsb) "USB Audio Active" else "Connected to $host")
 
@@ -178,6 +183,12 @@ class SoundDropService : Service() {
                 val read = NativeEngine.nativeReadPlaybackPcm(engineHandle, playBuf, playBuf.capacity())
                 if (read > 0) {
                     NativeAudio.nativeWritePlayback(audioHandle, playBuf, read)
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastMeterEmitMs >= 33L) {
+                        lastMeterEmitMs = nowMs
+                        val analyzed = fftMeter.processPcm16(playBuf, read)
+                        _state.value = _state.value.copy(levels = analyzed)
+                    }
                 }
                 if (enableMic) {
                     micBuf.clear()
@@ -219,7 +230,7 @@ class SoundDropService : Service() {
         if (engineHandle != 0L) NativeEngine.nativeDisconnect(engineHandle)
         if (audioHandle != 0L) NativeAudio.nativeStop(audioHandle)
         releaseLocks()
-        _state.value = _state.value.copy(connected = false, statusText = "Idle")
+        _state.value = _state.value.copy(connected = false, statusText = "Idle", levels = AudioFrameLevels())
     }
 
     override fun onDestroy() {

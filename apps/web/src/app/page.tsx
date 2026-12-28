@@ -57,7 +57,7 @@ export default function HomePage() {
             className="inline-flex h-9 items-center gap-2 rounded-md px-5 text-xs font-medium text-white transition hover:opacity-90"
             style={{ background: "var(--accent-fill)" }}
           >
-            Download v0.2.0 <ArrowRight className="h-3.5 w-3.5" />
+            Download v0.2.1 <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <a
             href="https://github.com/Incredible-Hacker/sounddrop"
