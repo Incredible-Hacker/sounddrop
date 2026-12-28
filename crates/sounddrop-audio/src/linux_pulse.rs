@@ -172,6 +172,80 @@ pub fn ensure_virtual_speaker() -> Result<String, AudioError> {
     Ok(format!("{VIRTUAL_SPEAKER_SINK}.monitor"))
 }
 
+fn sink_id_by_name(name: &str) -> Option<String> {
+    let out = run_pactl(&["list", "sinks", "short"]).ok()?;
+    for line in out.lines() {
+        let mut parts = line.split_whitespace();
+        let id = parts.next()?;
+        let sname = parts.next()?;
+        if sname == name {
+            return Some(id.to_string());
+        }
+    }
+    None
+}
+
+fn move_app_sink_inputs(target_sink: &str, only_from_sink: Option<&str>) {
+    let only_sink_id = only_from_sink.and_then(sink_id_by_name);
+    let Ok(raw) = run_pactl(&["list", "sink-inputs"]) else {
+        return;
+    };
+
+    let mut current_id: Option<String> = None;
+    let mut current_sink_id: Option<String> = None;
+    let mut skip = false;
+
+    let flush = |id: Option<String>, sink_id: Option<String>, should_skip: bool| {
+        if should_skip {
+            return;
+        }
+        let Some(id) = id else {
+            return;
+        };
+        if let Some(ref req_sink) = only_sink_id {
+            if sink_id.as_deref() != Some(req_sink.as_str()) {
+                return;
+            }
+        }
+        let _ = run_pactl(&["move-sink-input", &id, target_sink]);
+    };
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("Sink Input #") {
+            flush(current_id.take(), current_sink_id.take(), skip);
+            current_id = Some(rest.trim().to_string());
+            current_sink_id = None;
+            skip = false;
+        } else if let Some(rest) = trimmed.strip_prefix("Sink:") {
+            current_sink_id = Some(rest.trim().to_string());
+        } else if trimmed == "node.name = \"audiorelay_source\"" {
+            skip = true;
+        }
+    }
+    flush(current_id.take(), current_sink_id.take(), skip);
+}
+
+pub fn activate_phone_only_routing() -> Result<Option<String>, AudioError> {
+    ensure_virtual_speaker()?;
+    let prev = default_sink_name().filter(|s| s != VIRTUAL_SPEAKER_SINK);
+    run_pactl(&["set-default-sink", VIRTUAL_SPEAKER_SINK])?;
+    move_app_sink_inputs(VIRTUAL_SPEAKER_SINK, None);
+    Ok(prev)
+}
+
+pub fn restore_audio_routing(previous_sink: &str) -> Result<(), AudioError> {
+    if previous_sink.is_empty() || previous_sink == VIRTUAL_SPEAKER_SINK {
+        return Ok(());
+    }
+    if !sink_exists(previous_sink) {
+        return Ok(());
+    }
+    run_pactl(&["set-default-sink", previous_sink])?;
+    move_app_sink_inputs(previous_sink, Some(VIRTUAL_SPEAKER_SINK));
+    Ok(())
+}
+
 pub fn ensure_virtual_mic_sink() -> Result<String, AudioError> {
     if !sink_exists(VIRTUAL_MIC_SINK) {
         run_pactl(&[

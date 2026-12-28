@@ -17,8 +17,9 @@ pub mod cpal_backend;
 
 pub use codec::{opus_available, AudioDecoder, AudioEncoder};
 pub use device::{
-    ensure_virtual_mic, ensure_virtual_speaker, list_audio_devices, open_capture_stream,
-    open_virtual_mic_playback, AudioDeviceInfo, CaptureStream, DeviceKind, PlaybackStream,
+    activate_phone_only_routing, ensure_virtual_mic, ensure_virtual_speaker, list_audio_devices,
+    open_capture_stream, open_virtual_mic_playback, restore_audio_routing, AudioDeviceInfo,
+    CaptureStream, DeviceKind, PlaybackStream,
 };
 pub use jitter::{AdaptiveJitterBuffer, JitterConfig, JitterStats, PopResult};
 pub use meter::{AudioLevels, LevelMeter};

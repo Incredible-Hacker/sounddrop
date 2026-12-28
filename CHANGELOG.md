@@ -4,6 +4,13 @@ All notable changes to SoundDrop will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-29
+
+### Fixed
+- **Automatic Phone-Only Virtual Speaker Routing:** Selecting `SoundDrop Virtual Speaker (Phone Only)` or clicking `+ Phone-Only Virtual Speaker` now automatically sets `sounddrop_speaker` as the default PipeWire/PulseAudio sink, moves active app audio streams away from the monitor speakers, and restores the previous default output when switching back or stopping SoundDrop.
+- **Jitter Overflow on Out-of-Order Packets:** Signed timestamp delta calculation and clamping (`<= 500ms`) prevents massive bogus jitter values when UDP packets arrive out of order.
+- **Live RTT Telemetry:** Android client now sends periodic `Ping`/`Pong` frames over the control plane and includes real `rtt_ms` in `TelemetryReport`.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

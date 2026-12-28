@@ -128,6 +128,8 @@ pub struct TelemetryReport {
     pub packet_loss_pct: f32,
     pub jitter_ms: f32,
     pub underruns: u64,
+    #[serde(default)]
+    pub rtt_ms: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

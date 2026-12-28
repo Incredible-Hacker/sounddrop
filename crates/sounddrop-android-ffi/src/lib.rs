@@ -12,8 +12,9 @@ use sounddrop_audio::{AdaptiveJitterBuffer, AudioDecoder, AudioEncoder, JitterCo
 use sounddrop_protocol::{
     compute_identity_fingerprint, compute_pin_proof, decode_media_packet, derive_session_keys,
     encode_media_packet, read_control_frame, write_control_frame, Codec, ControlMessage,
-    EphemeralKeypair, HelloPayload, PacketFlags, PacketHeader, PairResponsePayload, SessionCipher,
-    SessionConfig, StreamDirection, TelemetryReport, TransportMode, PROTOCOL_VERSION,
+    EphemeralKeypair, HelloPayload, PacketFlags, PacketHeader, PairResponsePayload, PingPayload,
+    SessionCipher, SessionConfig, StreamDirection, TelemetryReport, TransportMode,
+    PROTOCOL_VERSION,
 };
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
@@ -344,19 +345,36 @@ impl NativeClientHandle {
             state.connected.store(true, Ordering::SeqCst);
             state.set_state("streaming");
 
-            // Control telemetry loop
+            // Control telemetry + live RTT ping/pong loop
             let st = state.clone();
             let sp = stop.clone();
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(Duration::from_millis(500));
                 while !sp.load(Ordering::Relaxed) {
                     tick.tick().await;
+                    let ping_us = st.started_at.elapsed().as_micros() as u64;
+                    let ping_msg = ControlMessage::Ping(PingPayload { t_us: ping_us });
+                    if write_control_frame(&mut ctrl, &ping_msg).await.is_err() {
+                        break;
+                    }
+                    if let Ok(Ok(ControlMessage::Pong(pong))) = tokio::time::timeout(
+                        Duration::from_millis(300),
+                        read_control_frame(&mut ctrl),
+                    )
+                    .await
+                    {
+                        let now_us = st.started_at.elapsed().as_micros() as u64;
+                        let rtt_ms = (now_us.saturating_sub(pong.t_us) as f32) / 1000.0;
+                        st.rtt_ms_bits.store(rtt_ms.to_bits(), Ordering::Relaxed);
+                    }
                     let stats = st.jitter_buf.lock().stats();
+                    let rtt_ms = f32::from_bits(st.rtt_ms_bits.load(Ordering::Relaxed));
                     let t_msg = ControlMessage::TelemetryReport(TelemetryReport {
                         buffer_ms: stats.buffer_ms,
                         packet_loss_pct: stats.packet_loss_pct,
                         jitter_ms: stats.jitter_ms,
                         underruns: stats.underruns,
+                        rtt_ms,
                     });
                     if write_control_frame(&mut ctrl, &t_msg).await.is_err() {
                         break;

@@ -9,9 +9,9 @@ use parking_lot::{Mutex, RwLock};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sounddrop_audio::{
-    ensure_virtual_mic, ensure_virtual_speaker, list_audio_devices, open_capture_stream,
-    open_virtual_mic_playback, opus_available, AudioDecoder, AudioEncoder, AudioLevels, DeviceKind,
-    LevelMeter,
+    activate_phone_only_routing, ensure_virtual_mic, ensure_virtual_speaker, list_audio_devices,
+    open_capture_stream, open_virtual_mic_playback, opus_available, restore_audio_routing,
+    AudioDecoder, AudioEncoder, AudioLevels, DeviceKind, LevelMeter,
 };
 use sounddrop_protocol::{
     compute_identity_fingerprint, decode_media_packet, derive_session_keys, encode_media_packet,
@@ -149,6 +149,7 @@ struct SharedState {
     volume_bits: AtomicU32,
     virtual_speaker_active: AtomicBool,
     virtual_mic_active: AtomicBool,
+    previous_default_sink: RwLock<Option<String>>,
     sessions: RwLock<HashMap<u32, Arc<ActiveSession>>>,
     packets_sent: AtomicU64,
     bytes_sent: AtomicU64,
@@ -235,6 +236,7 @@ impl SoundDropEngine {
                 volume_bits: AtomicU32::new(initial_vol.to_bits()),
                 virtual_speaker_active: AtomicBool::new(false),
                 virtual_mic_active: AtomicBool::new(false),
+                previous_default_sink: RwLock::new(None),
                 sessions: RwLock::new(HashMap::new()),
                 packets_sent: AtomicU64::new(0),
                 bytes_sent: AtomicU64::new(0),
@@ -289,16 +291,47 @@ impl SoundDropEngine {
     }
 
     pub fn update_config(&self, config: EngineConfig) {
+        let is_phone_only = config.device_id.as_deref() == Some("sounddrop_speaker.monitor");
+        let was_phone_only = self.shared.virtual_speaker_active.load(Ordering::Relaxed);
+
+        if is_phone_only && !was_phone_only {
+            if let Ok(prev) = activate_phone_only_routing() {
+                if prev.is_some() {
+                    *self.shared.previous_default_sink.write() = prev;
+                }
+                self.shared
+                    .virtual_speaker_active
+                    .store(true, Ordering::Relaxed);
+            }
+        } else if !is_phone_only && was_phone_only {
+            self.restore_previous_sink();
+        }
+
         *self.shared.config.write() = config;
     }
 
     pub fn enable_virtual_speaker(&self) -> Result<String, CoreError> {
         let source_id = ensure_virtual_speaker()?;
+        let prev = activate_phone_only_routing()?;
+        if prev.is_some() && self.shared.previous_default_sink.read().is_none() {
+            *self.shared.previous_default_sink.write() = prev;
+        }
         self.shared
             .virtual_speaker_active
             .store(true, Ordering::Relaxed);
         self.shared.config.write().device_id = Some(source_id.clone());
         Ok(source_id)
+    }
+
+    fn restore_previous_sink(&self) {
+        if let Some(prev) = self.shared.previous_default_sink.write().take() {
+            if let Err(e) = restore_audio_routing(&prev) {
+                warn!("failed to restore default sink {prev}: {e}");
+            }
+        }
+        self.shared
+            .virtual_speaker_active
+            .store(false, Ordering::Relaxed);
     }
 
     pub fn enable_virtual_mic(&self) -> Result<String, CoreError> {
@@ -560,6 +593,7 @@ impl SoundDropEngine {
         for (_, session) in self.shared.sessions.write().drain() {
             session.alive.store(false, Ordering::Relaxed);
         }
+        self.restore_previous_sink();
         self.shared.running.store(false, Ordering::SeqCst);
         self.shared.broadcast_peers();
         let _ = self
@@ -760,6 +794,9 @@ fn update_peer_telemetry(shared: &SharedState, session_id: u32, t: TelemetryRepo
         info.jitter_ms = t.jitter_ms;
         info.packet_loss_pct = t.packet_loss_pct;
         info.underruns = t.underruns;
+        if t.rtt_ms > 0.0 {
+            info.rtt_ms = t.rtt_ms;
+        }
         let updated = Arc::new(ActiveSession {
             info,
             cipher: existing.cipher.clone(),

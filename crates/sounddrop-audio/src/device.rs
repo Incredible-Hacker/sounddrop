@@ -67,6 +67,29 @@ pub fn ensure_virtual_speaker() -> Result<String, AudioError> {
     }
 }
 
+pub fn activate_phone_only_routing() -> Result<Option<String>, AudioError> {
+    #[cfg(all(target_os = "linux", feature = "pulse-backend"))]
+    {
+        crate::linux_pulse::activate_phone_only_routing()
+    }
+    #[cfg(not(all(target_os = "linux", feature = "pulse-backend")))]
+    {
+        Ok(None)
+    }
+}
+
+pub fn restore_audio_routing(previous_sink: &str) -> Result<(), AudioError> {
+    #[cfg(all(target_os = "linux", feature = "pulse-backend"))]
+    {
+        crate::linux_pulse::restore_audio_routing(previous_sink)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "pulse-backend")))]
+    {
+        let _ = previous_sink;
+        Ok(())
+    }
+}
+
 pub fn ensure_virtual_mic() -> Result<String, AudioError> {
     #[cfg(all(target_os = "linux", feature = "pulse-backend"))]
     {

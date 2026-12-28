@@ -122,8 +122,8 @@ impl AdaptiveJitterBuffer {
         let now = Instant::now();
         if let Some((prev_time, prev_ts_us)) = self.last_arrival {
             let arrival_diff_ms = now.duration_since(prev_time).as_secs_f64() * 1000.0;
-            let ts_diff_ms = (timestamp_us.wrapping_sub(prev_ts_us) as f64) / 1000.0;
-            let d = (arrival_diff_ms - ts_diff_ms).abs();
+            let ts_diff_ms = (timestamp_us.wrapping_sub(prev_ts_us) as i64 as f64) / 1000.0;
+            let d = (arrival_diff_ms - ts_diff_ms).abs().min(500.0);
             // RFC 3550 EWMA jitter estimator
             self.jitter_ms += (d - self.jitter_ms) / 16.0;
             self.update_target_depth();

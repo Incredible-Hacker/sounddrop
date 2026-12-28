@@ -83,3 +83,18 @@ fn vu_meter_levels() {
     assert!(l_lvl.left_rms_db > -1.0);
     assert!(l_lvl.clipping);
 }
+
+#[test]
+fn jitter_buffer_handles_out_of_order_timestamps_without_overflow() {
+    let mut jb = AdaptiveJitterBuffer::new(JitterConfig::low(10));
+    jb.push(10, 100_000, vec![1]);
+    // Out-of-order earlier timestamp must not cause huge unsigned wrap in jitter estimate
+    jb.push(9, 90_000, vec![0]);
+    jb.push(11, 110_000, vec![2]);
+    let stats = jb.stats();
+    assert!(
+        stats.jitter_ms.is_finite() && stats.jitter_ms < 500.0,
+        "unexpected jitter overflow: {}",
+        stats.jitter_ms
+    );
+}
