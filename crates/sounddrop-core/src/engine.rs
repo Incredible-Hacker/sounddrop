@@ -29,6 +29,7 @@ use tracing::{debug, info, warn};
 use crate::adb::{list_adb_devices, setup_adb_reverse, AdbDevice};
 use crate::discovery::MdnsAdvertiser;
 use crate::doctor::detect_local_ips;
+use crate::usb_tether::{detect_usb_tether_interfaces, UsbTetherInterface};
 use crate::CoreError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,6 +73,10 @@ pub struct PairingInfo {
     pub fingerprint: String,
     pub pin: String,
     pub uri: String,
+    #[serde(default)]
+    pub usb_tether_ip: Option<String>,
+    #[serde(default)]
+    pub usb_tether_uri: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -111,6 +116,8 @@ pub struct EngineStatus {
     pub pairing: PairingInfo,
     pub peers: Vec<PeerInfo>,
     pub adb_devices: Vec<AdbDevice>,
+    #[serde(default)]
+    pub usb_tether_interfaces: Vec<UsbTetherInterface>,
     pub virtual_speaker_active: bool,
     pub virtual_mic_active: bool,
     pub muted: bool,
@@ -125,6 +132,7 @@ pub enum EngineEvent {
     Levels(AudioLevels),
     PeersChanged(Vec<PeerInfo>),
     AdbChanged(Vec<AdbDevice>),
+    UsbTetherChanged(Vec<UsbTetherInterface>),
     PairingChanged(PairingInfo),
     StatusChanged { running: bool },
     Error(String),
@@ -183,6 +191,19 @@ impl SharedState {
             pin: pin.clone(),
         }
         .to_uri_string();
+        let usb_ifaces = detect_usb_tether_interfaces();
+        let usb_tether_ip = usb_ifaces.first().map(|u| u.ip.clone());
+        let usb_tether_uri = usb_tether_ip.as_ref().map(|uip| {
+            PairingUri {
+                version: PROTOCOL_VERSION,
+                name: self.host_name.clone(),
+                ip: uip.clone(),
+                port: cfg.control_port,
+                fingerprint: self.fingerprint.clone(),
+                pin: pin.clone(),
+            }
+            .to_uri_string()
+        });
         PairingInfo {
             host_name: self.host_name.clone(),
             ip,
@@ -190,6 +211,8 @@ impl SharedState {
             fingerprint: self.fingerprint.clone(),
             pin,
             uri,
+            usb_tether_ip,
+            usb_tether_uri,
         }
     }
 
@@ -268,12 +291,14 @@ impl SoundDropEngine {
 
     pub fn status(&self) -> EngineStatus {
         let adb_devices = list_adb_devices().unwrap_or_default();
+        let usb_tether_interfaces = detect_usb_tether_interfaces();
         EngineStatus {
             running: self.shared.running.load(Ordering::Relaxed),
             config: self.shared.config.read().clone(),
             pairing: self.shared.pairing_info(),
             peers: self.shared.peers_snapshot(),
             adb_devices,
+            usb_tether_interfaces,
             virtual_speaker_active: self.shared.virtual_speaker_active.load(Ordering::Relaxed),
             virtual_mic_active: self.shared.virtual_mic_active.load(Ordering::Relaxed),
             muted: self.shared.muted.load(Ordering::Relaxed),
@@ -572,6 +597,8 @@ impl SoundDropEngine {
                                 if let Ok(devs) = list_adb_devices() {
                                     let _ = shared.events.send(EngineEvent::AdbChanged(devs));
                                 }
+                                let usb_devs = detect_usb_tether_interfaces();
+                                let _ = shared.events.send(EngineEvent::UsbTetherChanged(usb_devs));
                             }
                         }
                     }

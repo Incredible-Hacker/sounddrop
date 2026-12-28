@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -82,6 +84,13 @@ class MainActivity : ComponentActivity() {
                         onRequestMicPermission = {
                             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
+                        onOpenTetherSettings = {
+                            val tetherIntent = Intent("android.settings.TETHER_SETTINGS")
+                            val started = runCatching { startActivity(tetherIntent) }.isSuccess
+                            if (!started) {
+                                runCatching { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                            }
+                        },
                         onConnect = { host, port, pin, isUsb, frameMs, enableMic, exclusive ->
                             val svc = Intent(this, SoundDropService::class.java).apply {
                                 action = SoundDropService.ACTION_START
@@ -128,6 +137,7 @@ private fun SoundDropScreen(
     initialHost: String,
     initialPin: String,
     onRequestMicPermission: () -> Unit,
+    onOpenTetherSettings: () -> Unit,
     onConnect: (String, Int, String, Boolean, Int, Boolean, Boolean) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onDisconnect: () -> Unit,
@@ -135,6 +145,7 @@ private fun SoundDropScreen(
     val stream by SoundDropService.state.collectAsState()
     val lanHosts by discovery.hosts.collectAsState()
     val usbReady by discovery.usbAvailable.collectAsState()
+    val usbTether by discovery.usbTetherState.collectAsState()
 
     var host by remember { mutableStateOf(initialHost) }
     var pin by remember { mutableStateOf(initialPin) }
@@ -145,6 +156,7 @@ private fun SoundDropScreen(
     LaunchedEffect(Unit) {
         while (true) {
             discovery.probeUsbTunnel()
+            discovery.probeUsbTethering()
             delay(2500)
         }
     }
@@ -166,6 +178,44 @@ private fun SoundDropScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
         )
+
+        if (usbTether.active && !stream.connected) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "USB Tethering Active",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (usbTether.pcCandidates.isNotEmpty()) {
+                        val pcIp = usbTether.pcCandidates.first()
+                        Text(
+                            "Detected PC at $pcIp over USB tethering (zero Wi-Fi jitter).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = {
+                                host = pcIp
+                                frameMs = 5
+                                onConnect(pcIp, 59420, pin, false, 5, enableMic, preferExclusive)
+                            },
+                            enabled = PairingParser.isValidPin(pin),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Connect over USB Tethering (5ms Ultra-Low)")
+                        }
+                    } else {
+                        Text(
+                            "Phone USB IP: ${usbTether.localIp ?: "active"}. Check PC firewall allows the USB interface, or enter your PC's USB IP below.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
 
         if (usbReady && !stream.connected) {
             Card(
@@ -301,6 +351,13 @@ private fun SoundDropScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Connect Securely")
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenTetherSettings,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("USB Tethering Settings")
                     }
 
                     if (stream.statusText != "Idle") {

@@ -4,6 +4,15 @@ All notable changes to SoundDrop will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-29
+
+### Added
+- **USB Tethering Support (Core + CLI + Desktop + Android):**
+  - Auto-detects USB tethering network interfaces (`rndis_host`, `cdc_ether`, `cdc_ncm`, `enp*u*`, `usb*`, `enx*`), reports direct USB IPs, and checks UFW firewall rules.
+  - Desktop displays a dedicated **USB Tethering Active** banner with 1-click IP copy, UFW rule copy, and a **Wi-Fi LAN / USB Tethering** QR switcher in the pairing dialog.
+  - Android auto-detects active USB tethering, scans ARP/NSD for the reachable PC IP, shows a 1-tap **Connect over USB Tethering (5ms Ultra-Low)** card, and adds a **USB Tethering Settings** shortcut.
+- **Two-Stage Release Pipeline:** Publishes `.apk` and `.AppImage` first, then builds and attaches `.deb`, `.rpm`, `.exe`, and `.msi`.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed

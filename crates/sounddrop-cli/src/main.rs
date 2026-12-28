@@ -2,7 +2,10 @@ use clap::{Parser, Subcommand, ValueEnum};
 use qrcode::render::unicode;
 use qrcode::QrCode;
 use sounddrop_audio::{list_audio_devices, DeviceKind};
-use sounddrop_core::{list_adb_devices, run_doctor, EngineConfig, EngineEvent, SoundDropEngine};
+use sounddrop_core::{
+    detect_usb_tether_interfaces, list_adb_devices, run_doctor, EngineConfig, EngineEvent,
+    SoundDropEngine,
+};
 use sounddrop_protocol::Codec;
 
 #[derive(Parser)]
@@ -228,6 +231,21 @@ async fn cmd_serve(
 
     println!("\nSoundDrop Server Listening");
     println!("  LAN IP  : {}", pair.ip);
+    for u in detect_usb_tether_interfaces() {
+        println!(
+            "  USB IP  : {} ({}, {})",
+            u.ip,
+            u.interface,
+            if u.firewall_allowed {
+                "firewall OK"
+            } else {
+                "UFW rule needed"
+            }
+        );
+        if let Some(cmd) = u.firewall_command {
+            println!("            -> {cmd}");
+        }
+    }
     println!(
         "  Control : TCP {}   Media UDP: 59421   USB TCP: 59422",
         pair.control_port

@@ -6,6 +6,7 @@ import type {
   EngineConfig,
   EngineStatus,
   PairingInfo,
+  UsbTetherInterface,
 } from "./types";
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -35,6 +36,7 @@ export async function getStatus(): Promise<EngineStatus> {
       },
       peers: [],
       adb_devices: [],
+      usb_tether_interfaces: [],
       virtual_speaker_active: false,
       virtual_mic_active: false,
       muted: false,
@@ -59,6 +61,8 @@ export const setMute = (mute: boolean): Promise<void> => invoke("set_mute", { mu
 export const toggleVirtualSpeaker = (): Promise<string> => invoke("toggle_virtual_speaker");
 export const toggleVirtualMic = (): Promise<string> => invoke("toggle_virtual_mic");
 export const listAdbDevices = (): Promise<AdbDevice[]> => invoke("list_adb_devices");
+export const listUsbTetherInterfaces = (): Promise<UsbTetherInterface[]> =>
+  isTauri() ? invoke("list_usb_tether_interfaces") : Promise.resolve([]);
 export const setupAdbUsb = (serial?: string): Promise<string[]> =>
   invoke("setup_adb_usb", { serial: serial ?? null });
 export const getPairingInfo = (): Promise<PairingInfo> => invoke("get_pairing_info");

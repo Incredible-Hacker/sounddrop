@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use sounddrop_audio::{list_audio_devices as enumerate_devices, AudioDeviceInfo};
 use sounddrop_core::{
-    list_adb_devices as enumerate_adb, run_doctor as execute_doctor, AdbDevice, DoctorReport,
-    EngineConfig, EngineEvent, EngineStatus, PairingInfo, SoundDropEngine,
+    detect_usb_tether_interfaces, list_adb_devices as enumerate_adb, run_doctor as execute_doctor,
+    AdbDevice, DoctorReport, EngineConfig, EngineEvent, EngineStatus, PairingInfo, SoundDropEngine,
+    UsbTetherInterface,
 };
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -80,6 +81,11 @@ fn list_adb_devices() -> Result<Vec<AdbDevice>, String> {
 }
 
 #[tauri::command]
+fn list_usb_tether_interfaces() -> Vec<UsbTetherInterface> {
+    detect_usb_tether_interfaces()
+}
+
+#[tauri::command]
 fn setup_adb_usb(
     state: State<'_, AppState>,
     serial: Option<String>,
@@ -121,6 +127,9 @@ fn spawn_event_bridge(app: AppHandle, engine: Arc<SoundDropEngine>) {
                 }
                 EngineEvent::AdbChanged(d) => {
                     let _ = app.emit("sounddrop://adb", d);
+                }
+                EngineEvent::UsbTetherChanged(u) => {
+                    let _ = app.emit("sounddrop://usb-tether", u);
                 }
                 EngineEvent::PairingChanged(info) => {
                     let _ = app.emit("sounddrop://pairing", info);
@@ -181,6 +190,7 @@ fn main() {
             toggle_virtual_speaker,
             toggle_virtual_mic,
             list_adb_devices,
+            list_usb_tether_interfaces,
             setup_adb_usb,
             get_pairing_info,
             regenerate_pin,

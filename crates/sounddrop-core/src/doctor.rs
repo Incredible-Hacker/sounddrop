@@ -7,6 +7,7 @@ use sounddrop_protocol::{
 };
 
 use crate::adb::{adb_available, list_adb_devices};
+use crate::usb_tether::detect_usb_tether_interfaces;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DoctorCheck {
@@ -233,6 +234,42 @@ pub fn run_doctor() -> DoctorReport {
             detail: "adb not found on PATH.".into(),
             hint: Some("Install android-tools / platform-tools for zero-config USB mode.".into()),
         });
+    }
+
+    // 6. USB Tethering
+    let usb_tethers = detect_usb_tether_interfaces();
+    if usb_tethers.is_empty() {
+        checks.push(DoctorCheck {
+            name: "USB Tethering".into(),
+            status: "ok".into(),
+            detail: "Not active (enable USB Tethering on phone for zero-jitter direct IP audio)."
+                .into(),
+            hint: None,
+        });
+    } else {
+        for u in &usb_tethers {
+            if u.firewall_allowed {
+                checks.push(DoctorCheck {
+                    name: format!("USB Tethering ({})", u.interface),
+                    status: "ok".into(),
+                    detail: format!("Ready at {} (driver: {}).", u.ip, u.driver),
+                    hint: None,
+                });
+            } else {
+                if let Some(cmd) = &u.firewall_command {
+                    firewall_commands.push(cmd.clone());
+                }
+                checks.push(DoctorCheck {
+                    name: format!("USB Tethering ({})", u.interface),
+                    status: "warn".into(),
+                    detail: format!(
+                        "Active at {}, but UFW does not allow traffic on {} yet.",
+                        u.ip, u.interface
+                    ),
+                    hint: u.firewall_command.clone(),
+                });
+            }
+        }
     }
 
     let overall_ok = checks.iter().all(|c| c.status != "error");

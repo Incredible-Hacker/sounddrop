@@ -2,6 +2,7 @@ pub mod adb;
 pub mod discovery;
 pub mod doctor;
 pub mod engine;
+pub mod usb_tether;
 
 pub use adb::{list_adb_devices, setup_adb_reverse, AdbDevice};
 pub use discovery::MdnsAdvertiser;
@@ -10,6 +11,7 @@ pub use engine::{
     EngineConfig, EngineEvent, EngineStatus, PairingInfo, PeerInfo, SoundDropEngine,
     TelemetrySnapshot,
 };
+pub use usb_tether::{detect_usb_tether_interfaces, UsbTetherInterface};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {

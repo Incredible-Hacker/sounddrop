@@ -45,6 +45,7 @@ import type {
   PairingInfo,
   PeerInfo,
   TelemetrySnapshot,
+  UsbTetherInterface,
 } from "./types";
 
 function dbToPercent(db: number): number {
@@ -99,6 +100,7 @@ export default function App() {
   const [qrSvg, setQrSvg] = useState<string>("");
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
   const [showInputs, setShowInputs] = useState(false);
+  const [qrMode, setQrMode] = useState<"lan" | "usb_tether">("lan");
 
   const pairDialogRef = useRef<HTMLDialogElement>(null);
   const doctorDialogRef = useRef<HTMLDialogElement>(null);
@@ -131,6 +133,9 @@ export default function App() {
       listen<AdbDevice[]>("sounddrop://adb", (e) =>
         setStatus((prev) => (prev ? { ...prev, adb_devices: e.payload } : prev))
       ),
+      listen<UsbTetherInterface[]>("sounddrop://usb-tether", (e) =>
+        setStatus((prev) => (prev ? { ...prev, usb_tether_interfaces: e.payload } : prev))
+      ),
       listen<PairingInfo>("sounddrop://pairing", (e) =>
         setStatus((prev) => (prev ? { ...prev, pairing: e.payload } : prev))
       ),
@@ -141,11 +146,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!status?.pairing.uri) return;
-    QRCode.toString(status.pairing.uri, { type: "svg", margin: 1, width: 220 })
+    const uri =
+      qrMode === "usb_tether" && status?.pairing.usb_tether_uri
+        ? status.pairing.usb_tether_uri
+        : status?.pairing.uri;
+    if (!uri) return;
+    QRCode.toString(uri, { type: "svg", margin: 1, width: 220 })
       .then(setQrSvg)
       .catch(() => setQrSvg(""));
-  }, [status?.pairing.uri]);
+  }, [qrMode, status?.pairing.uri, status?.pairing.usb_tether_uri]);
 
   const handleToggleServer = async () => {
     if (!status || !hasTauriRuntime()) return;
@@ -227,6 +236,7 @@ export default function App() {
   const virtualDevices = devices.filter((d) => d.kind === "virtual_sink");
   const micDevices = devices.filter((d) => d.kind === "input_mic");
   const usbConnected = status?.adb_devices.some((d) => d.state === "device") ?? false;
+  const usbTethers = status?.usb_tether_interfaces ?? [];
 
   return (
     <div className="min-h-screen p-5 md:p-7">
@@ -306,6 +316,68 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* USB Tethering banner */}
+        {usbTethers.map((ut) => (
+          <div
+            key={ut.interface}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+            style={{
+              borderColor: "color-mix(in srgb, var(--accent) 45%, transparent)",
+              background: "color-mix(in srgb, var(--accent) 10%, var(--surface))",
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <Usb className="h-5 w-5" style={{ color: "var(--accent)" }} />
+              <div>
+                <div className="text-sm font-semibold">
+                  USB Tethering Active · {ut.interface} ({ut.ip})
+                </div>
+                <div className="text-xs" style={{ color: "var(--muted)" }}>
+                  {ut.firewall_allowed
+                    ? `Direct USB network ready (driver: ${ut.driver}) — zero Wi-Fi jitter.`
+                    : `UFW needs a rule for ${ut.interface}: ${ut.firewall_command}`}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(ut.ip).catch(() => {});
+                  notify(`Copied USB IP ${ut.ip}`);
+                }}
+                className="card-muted cursor-pointer px-3 py-1.5 text-xs font-medium"
+              >
+                Copy IP
+              </button>
+              {!ut.firewall_allowed && ut.firewall_command && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(ut.firewall_command!).catch(() => {});
+                    notify("Copied UFW command");
+                  }}
+                  className="card-muted cursor-pointer px-3 py-1.5 text-xs font-medium"
+                  style={{ color: "var(--warn)" }}
+                >
+                  Copy UFW Rule
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setQrMode("usb_tether");
+                  pairDialogRef.current?.showModal();
+                }}
+                className="cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white"
+                style={{ background: "var(--accent)" }}
+              >
+                Show USB QR
+              </button>
+            </div>
+          </div>
+        ))}
 
         {/* USB ADB banner */}
         {usbConnected && (
@@ -669,6 +741,38 @@ export default function App() {
               </form>
             </div>
             <div className="flex flex-col items-center gap-4 text-center">
+              {status?.pairing.usb_tether_uri && (
+                <div className="flex w-full gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("lan")}
+                    className="flex-1 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium"
+                    style={{
+                      borderColor: qrMode === "lan" ? "var(--accent)" : "var(--border)",
+                      background:
+                        qrMode === "lan"
+                          ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
+                          : "var(--surface-alt)",
+                    }}
+                  >
+                    Wi-Fi LAN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("usb_tether")}
+                    className="flex-1 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium"
+                    style={{
+                      borderColor: qrMode === "usb_tether" ? "var(--accent)" : "var(--border)",
+                      background:
+                        qrMode === "usb_tether"
+                          ? "color-mix(in srgb, var(--accent) 12%, var(--surface))"
+                          : "var(--surface-alt)",
+                    }}
+                  >
+                    USB Tethering
+                  </button>
+                </div>
+              )}
               {qrSvg && (
                 <div
                   className="rounded-2xl bg-white p-3 shadow-sm"
@@ -683,7 +787,11 @@ export default function App() {
                   {status?.pairing.pin}
                 </div>
                 <div className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                  Host: {status?.pairing.ip}:{status?.pairing.control_port} · X25519 + ChaCha20-Poly1305
+                  Host:{" "}
+                  {qrMode === "usb_tether" && status?.pairing.usb_tether_ip
+                    ? status.pairing.usb_tether_ip
+                    : status?.pairing.ip}
+                  :{status?.pairing.control_port} · X25519 + ChaCha20-Poly1305
                 </div>
               </div>
               <button

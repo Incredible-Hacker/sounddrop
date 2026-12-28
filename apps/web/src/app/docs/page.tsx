@@ -17,12 +17,17 @@ export default function DocsPage() {
       </section>
 
       <section className="glass-card p-6 space-y-3">
-        <h2 className="text-xl font-bold">2. One-Click USB Mode (Zero Wi-Fi Jitter)</h2>
+        <h2 className="text-xl font-bold">2. USB Modes (USB Tethering &amp; USB ADB)</h2>
         <p className="text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-          Enable USB Debugging on Android, plug in a USB cable, and run:
+          SoundDrop supports both <strong>USB Tethering</strong> (direct USB network, no Developer Options required) and <strong>USB ADB</strong> (zero firewall setup).
         </p>
-        <pre className="code-block">{`sounddrop adb
-# Or click "Enable USB Mode" inside the Desktop App
+        <pre className="code-block">{`# Option A: USB Tethering (turn on in Android Settings -> USB Tethering)
+# SoundDrop Desktop & Android auto-detect the USB interface and IP!
+# If UFW is enabled on Linux, allow the USB interface shown in SoundDrop:
+sudo ufw allow in on <usb-interface> && sudo ufw reload
+
+# Option B: USB ADB reverse tunnel (requires USB Debugging)
+sounddrop adb
 # Then connect to 127.0.0.1 in SoundDrop Android`}</pre>
       </section>
 

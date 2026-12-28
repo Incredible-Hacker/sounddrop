@@ -22,6 +22,16 @@ export interface PairingInfo {
   fingerprint: string;
   pin: string;
   uri: string;
+  usb_tether_ip?: string | null;
+  usb_tether_uri?: string | null;
+}
+
+export interface UsbTetherInterface {
+  interface: string;
+  ip: string;
+  driver: string;
+  firewall_allowed: boolean;
+  firewall_command: string | null;
 }
 
 export interface PeerInfo {
@@ -85,6 +95,7 @@ export interface EngineStatus {
   pairing: PairingInfo;
   peers: PeerInfo[];
   adb_devices: AdbDevice[];
+  usb_tether_interfaces?: UsbTetherInterface[];
   virtual_speaker_active: boolean;
   virtual_mic_active: boolean;
   muted: boolean;
