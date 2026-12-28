@@ -4,6 +4,13 @@ All notable changes to SoundDrop will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-29
+
+### Fixed
+- **Android APK crash on Connect (`ArrayIndexOutOfBoundsException`)**: fixed waveform sampling in `AudioFftMeter` (`256 / 48` integer division wrote out-of-bounds index `48` into a 48-element array on the first audio frame) and clamped `numBytes` to `ByteBuffer.capacity()`.
+- **Android 14+ foreground microphone crash (`SecurityException`)**: `SoundDropService` now verifies `RECORD_AUDIO` permission before enabling microphone capture or `FOREGROUND_SERVICE_TYPE_MICROPHONE`, falls back to `mediaPlayback` if denied, wraps the stream loop against uncaught exceptions, and uses atomic `StateFlow.update`.
+- **Android unit tests**: added `AudioFftMeterTest` covering full PCM frames and oversized byte counts.
+
 ## [0.2.1] - 2026-12-29
 
 ### Added

@@ -71,7 +71,8 @@ class AudioFftMeter {
     private var rightPeak = 0f
 
     fun processPcm16(buffer: ByteBuffer, numBytes: Int): AudioFrameLevels {
-        val samplePairs = numBytes / 4
+        val safeBytes = min(numBytes, buffer.capacity()).coerceAtLeast(0)
+        val samplePairs = safeBytes / 4
         if (samplePairs <= 0) return AudioFrameLevels()
 
         var sumSqL = 0.0
@@ -103,14 +104,14 @@ class AudioFftMeter {
         val re = FloatArray(FFT_SIZE)
         val im = FloatArray(FFT_SIZE)
         val wave = FloatArray(WAVE_SAMPLES)
-        val step = FFT_SIZE / WAVE_SAMPLES
 
         for (i in 0 until FFT_SIZE) {
             val s = monoRing[(ringPos + i) % FFT_SIZE]
             re[i] = s * window[i]
-            if (i % step == 0) {
-                wave[i / step] = s.coerceIn(-1f, 1f)
-            }
+        }
+        for (w in 0 until WAVE_SAMPLES) {
+            val idx = (w * FFT_SIZE) / WAVE_SAMPLES
+            wave[w] = monoRing[(ringPos + idx) % FFT_SIZE].coerceIn(-1f, 1f)
         }
 
         fftInPlace(re, im)

@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="mt-16 border-t py-8" style={{ borderColor: "var(--border)" }}>
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 text-xs" style={{ color: "var(--muted)" }}>
-            <p className="font-mono">SoundDrop v0.2.1 · MIT License · Zero Cloud</p>
+            <p className="font-mono">SoundDrop v0.2.2 · MIT License · Zero Cloud</p>
             <div className="flex gap-5">
               <Link href="/docs" className="hover:underline">Protocol Spec</Link>
               <Link href="/security" className="hover:underline">Security Model</Link>

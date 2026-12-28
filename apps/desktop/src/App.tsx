@@ -55,7 +55,7 @@ import type {
   UsbTetherInterface,
 } from "./types";
 
-const APP_VERSION = "0.2.1";
+const APP_VERSION = "0.2.2";
 
 function shortSourceName(name: string): string {
   return name.replace("High Definition Audio Controller ", "").replace("Digital Stereo ", "");

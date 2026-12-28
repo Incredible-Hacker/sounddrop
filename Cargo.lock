@@ -3490,7 +3490,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-android-ffi"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jni",
  "parking_lot",
@@ -3503,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-audio"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cpal",
  "libpulse-binding",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "crossbeam-queue",
@@ -3553,7 +3553,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-desktop"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3567,7 +3567,7 @@ dependencies = [
 
 [[package]]
 name = "sounddrop-protocol"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chacha20poly1305",
  "hex",

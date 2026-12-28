@@ -1,5 +1,6 @@
 package com.sounddrop.app.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,12 +8,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.sounddrop.app.MainActivity
 import com.sounddrop.app.nativebridge.NativeAudio
 import com.sounddrop.app.nativebridge.NativeEngine
@@ -26,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -72,15 +76,20 @@ class SoundDropService : Service() {
                 val pin = intent.getStringExtra(EXTRA_PIN) ?: ""
                 val isUsb = intent.getBooleanExtra(EXTRA_USB, false)
                 val frameMs = intent.getIntExtra(EXTRA_FRAME_MS, 10)
-                val enableMic = intent.getBooleanExtra(EXTRA_MIC, false)
+                val requestedMic = intent.getBooleanExtra(EXTRA_MIC, false)
+                val hasMicPerm = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                val enableMic = requestedMic && hasMicPerm
                 val exclusive = intent.getBooleanExtra(EXTRA_EXCLUSIVE, true)
                 startForegroundWithType(enableMic, "Connecting to $host…")
                 connectAndPump(host, port, pin, isUsb, frameMs, enableMic, exclusive)
             }
             ACTION_VOLUME -> {
                 val vol = intent.getFloatExtra(EXTRA_VOLUME, 1f).coerceIn(0f, 1.5f)
-                NativeEngine.nativeSetVolume(engineHandle, vol)
-                _state.value = _state.value.copy(volume = vol)
+                if (engineHandle != 0L) NativeEngine.nativeSetVolume(engineHandle, vol)
+                _state.update { it.copy(volume = vol) }
             }
             ACTION_STOP -> {
                 stopStreaming()
@@ -93,11 +102,18 @@ class SoundDropService : Service() {
     private fun startForegroundWithType(withMic: Boolean, text: String) {
         val notif = buildNotification(text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            if (withMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val baseType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            val fullType = if (withMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                baseType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                baseType
             }
-            startForeground(NOTIF_ID, notif, type)
+            try {
+                startForeground(NOTIF_ID, notif, fullType)
+            } catch (_: SecurityException) {
+                // Fall back to mediaPlayback-only if microphone FGS permission is denied on API 34+
+                runCatching { startForeground(NOTIF_ID, notif, baseType) }
+            }
         } else {
             startForeground(NOTIF_ID, notif)
         }
@@ -138,68 +154,81 @@ class SoundDropService : Service() {
     ) {
         stopStreaming()
         acquireLocks()
-        _state.value = _state.value.copy(
-            connected = false,
-            statusText = "Connecting…",
-            host = host,
-            transport = if (isUsb) "usb_tcp" else "udp",
-            micEnabled = enableMic,
-        )
+        _state.update {
+            it.copy(
+                connected = false,
+                statusText = "Connecting…",
+                host = host,
+                transport = if (isUsb) "usb_tcp" else "udp",
+                micEnabled = enableMic,
+            )
+        }
 
         streamJob = scope.launch {
-            val res = NativeEngine.nativeConnect(
-                handle = engineHandle,
-                host = host,
-                controlPort = port,
-                pin = pin,
-                transportMode = if (isUsb) 1 else 0,
-                codecMode = 1,
-                frameMs = frameMs,
-                enableMic = if (enableMic) 1 else 0,
-            )
-            if (res != 0) {
-                val err = runCatching {
-                    JSONObject(NativeEngine.nativeGetTelemetryJson(engineHandle)).optString("state")
-                }.getOrDefault("Connection failed")
-                _state.value = _state.value.copy(connected = false, statusText = err)
-                releaseLocks()
-                return@launch
-            }
-
-            NativeAudio.nativeStartPlayback(audioHandle, 48_000, exclusive)
-            if (enableMic) {
-                NativeAudio.nativeStartMic(audioHandle, 48_000)
-            }
-
-            val playBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
-            val micBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
-            val fftMeter = AudioFftMeter()
-            var lastMeterEmitMs = 0L
-
-            updateNotification(if (isUsb) "USB Audio Active" else "Connected to $host")
-
-            while (isActive) {
-                playBuf.clear()
-                val read = NativeEngine.nativeReadPlaybackPcm(engineHandle, playBuf, playBuf.capacity())
-                if (read > 0) {
-                    NativeAudio.nativeWritePlayback(audioHandle, playBuf, read)
-                    val nowMs = System.currentTimeMillis()
-                    if (nowMs - lastMeterEmitMs >= 33L) {
-                        lastMeterEmitMs = nowMs
-                        val analyzed = fftMeter.processPcm16(playBuf, read)
-                        _state.value = _state.value.copy(levels = analyzed)
-                    }
+            try {
+                val res = NativeEngine.nativeConnect(
+                    handle = engineHandle,
+                    host = host,
+                    controlPort = port,
+                    pin = pin,
+                    transportMode = if (isUsb) 1 else 0,
+                    codecMode = 1,
+                    frameMs = frameMs,
+                    enableMic = if (enableMic) 1 else 0,
+                )
+                if (res != 0) {
+                    val err = runCatching {
+                        JSONObject(NativeEngine.nativeGetTelemetryJson(engineHandle)).optString("state")
+                    }.getOrDefault("Connection failed")
+                    _state.update { it.copy(connected = false, statusText = err) }
+                    releaseLocks()
+                    return@launch
                 }
+
+                NativeAudio.nativeStartPlayback(audioHandle, 48_000, exclusive)
                 if (enableMic) {
-                    micBuf.clear()
-                    val micRead = NativeAudio.nativeReadMic(audioHandle, micBuf, micBuf.capacity())
-                    if (micRead > 0) {
-                        NativeEngine.nativeWriteMicPcm(engineHandle, micBuf, micRead)
+                    NativeAudio.nativeStartMic(audioHandle, 48_000)
+                }
+
+                val playBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
+                val micBuf = ByteBuffer.allocateDirect(48_000 * 2 * 2 / 50).order(ByteOrder.nativeOrder())
+                val fftMeter = AudioFftMeter()
+                var lastMeterEmitMs = 0L
+
+                updateNotification(if (isUsb) "USB Audio Active" else "Connected to $host")
+
+                while (isActive) {
+                    playBuf.clear()
+                    val read = NativeEngine.nativeReadPlaybackPcm(engineHandle, playBuf, playBuf.capacity())
+                    if (read > 0) {
+                        NativeAudio.nativeWritePlayback(audioHandle, playBuf, read)
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastMeterEmitMs >= 33L) {
+                            lastMeterEmitMs = nowMs
+                            val analyzed = fftMeter.processPcm16(playBuf, read)
+                            _state.update { it.copy(levels = analyzed) }
+                        }
+                    }
+                    if (enableMic) {
+                        micBuf.clear()
+                        val micRead = NativeAudio.nativeReadMic(audioHandle, micBuf, micBuf.capacity())
+                        if (micRead > 0) {
+                            NativeEngine.nativeWriteMicPcm(engineHandle, micBuf, micRead)
+                        }
+                    }
+                    if (read == 0) {
+                        delay(2)
                     }
                 }
-                if (read == 0) {
-                    delay(2)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update {
+                    it.copy(
+                        connected = false,
+                        statusText = "Stream error: ${t.message ?: t.javaClass.simpleName}",
+                    )
                 }
+                releaseLocks()
             }
         }
 
@@ -208,17 +237,19 @@ class SoundDropService : Service() {
                 delay(500)
                 runCatching {
                     val obj = JSONObject(NativeEngine.nativeGetTelemetryJson(engineHandle))
-                    _state.value = _state.value.copy(
-                        connected = obj.optBoolean("connected", false),
-                        statusText = obj.optString("state", "idle"),
-                        transport = obj.optString("transport", "udp"),
-                        codec = obj.optString("codec", "pcm16"),
-                        rttMs = obj.optDouble("rtt_ms", 0.0).toFloat(),
-                        jitterMs = obj.optDouble("jitter_ms", 0.0).toFloat(),
-                        packetLossPct = obj.optDouble("packet_loss_pct", 0.0).toFloat(),
-                        bufferMs = obj.optDouble("buffer_ms", 0.0).toFloat(),
-                        underruns = obj.optLong("underruns", 0L),
-                    )
+                    _state.update {
+                        it.copy(
+                            connected = obj.optBoolean("connected", false),
+                            statusText = obj.optString("state", "idle"),
+                            transport = obj.optString("transport", "udp"),
+                            codec = obj.optString("codec", "pcm16"),
+                            rttMs = obj.optDouble("rtt_ms", 0.0).toFloat(),
+                            jitterMs = obj.optDouble("jitter_ms", 0.0).toFloat(),
+                            packetLossPct = obj.optDouble("packet_loss_pct", 0.0).toFloat(),
+                            bufferMs = obj.optDouble("buffer_ms", 0.0).toFloat(),
+                            underruns = obj.optLong("underruns", 0L),
+                        )
+                    }
                 }
             }
         }
@@ -230,7 +261,7 @@ class SoundDropService : Service() {
         if (engineHandle != 0L) NativeEngine.nativeDisconnect(engineHandle)
         if (audioHandle != 0L) NativeAudio.nativeStop(audioHandle)
         releaseLocks()
-        _state.value = _state.value.copy(connected = false, statusText = "Idle", levels = AudioFrameLevels())
+        _state.update { it.copy(connected = false, statusText = "Idle", levels = AudioFrameLevels()) }
     }
 
     override fun onDestroy() {
