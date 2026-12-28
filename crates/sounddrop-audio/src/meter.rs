@@ -117,7 +117,7 @@ impl LevelMeter {
         let max_bin = (half - 1) as f32;
         let norm = 2.0 / (FFT_SIZE as f32 * 0.5); // compensate Hann coherent gain
 
-        for b in 0..SPECTRUM_BANDS {
+        for (b, smoothed) in self.smoothed_bands.iter_mut().enumerate() {
             let t0 = b as f32 / SPECTRUM_BANDS as f32;
             let t1 = (b + 1) as f32 / SPECTRUM_BANDS as f32;
             let start = (min_bin * (max_bin / min_bin).powf(t0)).floor() as usize;
@@ -135,8 +135,8 @@ impl LevelMeter {
             let db = linear_to_db(peak_mag);
             let level = ((db - MIN_DB) / -MIN_DB).clamp(0.0, 1.0);
             // Fast attack, smooth studio release
-            let prev = self.smoothed_bands[b];
-            self.smoothed_bands[b] = if level > prev {
+            let prev = *smoothed;
+            *smoothed = if level > prev {
                 prev + (level - prev) * 0.65
             } else {
                 prev * 0.80 + level * 0.20
