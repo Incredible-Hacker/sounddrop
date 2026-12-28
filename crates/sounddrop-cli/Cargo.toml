@@ -1,0 +1,23 @@
+[package]
+name = "sounddrop-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Headless CLI daemon and diagnostics tool for SoundDrop"
+
+[[bin]]
+name = "sounddrop"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+qrcode.workspace = true
+sounddrop-protocol.workspace = true
+sounddrop-audio.workspace = true
+sounddrop-core.workspace = true

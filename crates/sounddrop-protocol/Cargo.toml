@@ -1,0 +1,22 @@
+[package]
+name = "sounddrop-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "SoundDrop Protocol v1 (SDP/1) binary framing, AEAD crypto, X25519+PIN pairing, and control plane"
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+hex.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+hkdf.workspace = true
+x25519-dalek.workspace = true
+chacha20poly1305.workspace = true
+url.workspace = true
+tokio = { workspace = true, features = ["io-util"] }

@@ -1,0 +1,31 @@
+[package]
+name = "sounddrop-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Audio capture, Opus/PCM16 codecs, adaptive jitter buffer, and VU metering for SoundDrop"
+
+[features]
+default = ["opus-sys", "pulse-backend"]
+opus-sys = ["dep:pkg-config"]
+pulse-backend = ["dep:libpulse-binding", "dep:libpulse-simple-binding"]
+cpal-backend = ["dep:cpal"]
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+sounddrop-protocol.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libpulse-binding = { version = "2.28", optional = true }
+libpulse-simple-binding = { version = "2.28", optional = true }
+
+[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
+cpal = { version = "0.15", optional = true }
+
+[build-dependencies]
+pkg-config = { version = "0.3", optional = true }

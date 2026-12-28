@@ -1,0 +1,21 @@
+[package]
+name = "sounddrop-android-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Rust JNI bridge sharing SDP/1 protocol, AEAD crypto, and adaptive jitter buffer with Android"
+
+[lib]
+name = "sounddrop_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+sounddrop-protocol.workspace = true
+sounddrop-audio = { path = "../sounddrop-audio", default-features = false }

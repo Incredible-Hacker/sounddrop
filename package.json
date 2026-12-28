@@ -1,0 +1,22 @@
+{
+  "name": "sounddrop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ultra-low-latency open-source PC ↔ Android audio streaming over UDP+Opus and USB ADB",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Incredible-Hacker/sounddrop.git"
+  },
+  "license": "MIT",
+  "scripts": {
+    "desktop:dev": "pnpm --filter @sounddrop/desktop tauri dev",
+    "desktop:build": "pnpm --filter @sounddrop/desktop build",
+    "web:dev": "pnpm --filter @sounddrop/web dev",
+    "web:build": "pnpm --filter @sounddrop/web build",
+    "web:export": "STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/sounddrop pnpm --filter @sounddrop/web build",
+    "rust:test": "cargo test --workspace",
+    "rust:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
+    "rust:fmt": "cargo fmt --all -- --check"
+  },
+  "packageManager": "pnpm@12.22.0"
+}

@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to SoundDrop will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-28
+
+### Added
+- **SDP/1 Protocol (`sounddrop-protocol`):** 20-byte binary header, ChaCha20-Poly1305 AEAD media encryption, X25519 + HKDF-SHA256 key derivation, 6-digit PIN confirmation HMAC, QR pairing URI, and length-prefixed JSON control channel.
+- **Audio Engine (`sounddrop-audio`):** Low-delay Opus (`libopus` with in-band FEC & PLC) and lossless PCM16 codecs, RFC 3550 adaptive jitter buffer, lock-free L/R RMS & peak dBFS VU metering, PipeWire/PulseAudio backend with `.monitor` classification, virtual speaker & virtual mic creation, and CPAL fallback.
+- **Core Runtime (`sounddrop-core`):** Session server with TCP control (`59420`), UDP LAN media (`59421`), USB-TCP media (`59422`), mDNS service advertisement (`_sounddrop._tcp.local.`), ADB `reverse` tunnel manager, and system doctor checks.
+- **CLI Daemon (`sounddrop-cli`):** `serve`, `devices`, `adb`, and `doctor` commands with terminal QR code rendering.
+- **Desktop App (`apps/desktop`):** Tauri v2 + React 19 + TypeScript + Tailwind CSS v4 app with system tray, grouped audio source picker, live VU meters, telemetry sparklines, USB ADB banner, QR/PIN pairing dialog, and diagnostics dialog.
+- **Android App (`apps/android` + `sounddrop-android-ffi`):** Native Kotlin/Jetpack Compose Material 3 app backed by shared Rust JNI core and C++ NDK AAudio low-latency engine, Foreground Service with Wi-Fi low-latency lock, `NsdManager` discovery, USB ADB auto-probe, and bidirectional Phone → PC mic toggle.
+- **Website (`apps/web`):** Production Next.js 15 App Router website with `/`, `/download`, `/docs`, and `/security`, supporting both Vercel and GitHub Pages static export.
+- **CI/CD:** GitHub Actions workflows for CI verification, multi-platform release artifacts, and GitHub Pages deployment.
